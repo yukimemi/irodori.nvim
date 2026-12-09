@@ -1,11 +1,31 @@
+<p align="center"><img src="assets/logo.svg" alt="irodori.nvim — Color your Neovim." width="400"></p>
+
 # irodori.nvim
+
+[![CI](https://github.com/yukimemi/irodori.nvim/actions/workflows/ci.yml/badge.svg)](https://github.com/yukimemi/irodori.nvim/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/yukimemi/irodori.nvim/blob/main/LICENSE)
+[![Neovim 0.11+](https://img.shields.io/badge/Neovim-0.11+-57A143?logo=neovim&logoColor=white)](https://neovim.io)
 
 A small, fast, configurable UI plugin for Neovim. Good defaults, ordinary Lua functions,
 and native rendering. No runtime dependencies. Requires Neovim 0.11 or newer.
 
 ## Install
 
-With lazy.nvim:
+With [rvpm](https://github.com/yukimemi/rvpm):
+
+```sh
+rvpm add yukimemi/irodori.nvim --no-lazy --no-ai --setup '{}'
+```
+
+Or in `config.toml`:
+
+```toml
+[[plugins]]
+url = "https://github.com/yukimemi/irodori.nvim"
+setup = { main = "irodori", opts = {} }
+```
+
+Or with [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 { "yukimemi/irodori.nvim", opts = {} }
