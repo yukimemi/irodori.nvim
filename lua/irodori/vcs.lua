@@ -94,21 +94,26 @@ function M.get(ctx)
   end
   if repo.kind == "jj" then
     if repo.label then
-      return { text = "jj " .. repo.label, hl = "Comment" }
+      return { text = state.jj_prefix .. repo.label, hl = state.hl }
     end
     return
   end
   local branch = git_integration(ctx.buf) or repo.label
   if branch then
-    return { text = branch, hl = "Comment" }
+    return { text = state.git_prefix ~= "" and state.git_prefix .. branch or branch, hl = state.hl }
   end
 end
 
-function M.start(group)
+function M.start(group, config)
+  config = config or {}
+  local prefixes = config.prefixes or {}
   state = {
     buffers = {},
     repos = {},
     executables = {},
+    git_prefix = prefixes.git or "",
+    jj_prefix = prefixes.jj or "jj ",
+    hl = config.hl or "Comment",
   }
   api.nvim_create_autocmd({ "BufEnter", "BufFilePost" }, {
     group = group,

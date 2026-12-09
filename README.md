@@ -41,7 +41,7 @@ require("irodori").setup()
 
 Pick one layout below and paste its Lua block into your Neovim configuration after
 irodori is on the runtime path. No extra plugins are required; the Powerline
-layout is the only example that needs a font with Powerline glyphs.
+layout is the only example that needs a [Nerd Font](https://www.nerdfonts.com/).
 
 All screenshots use the same two splits, an ordinary Git repository, sample
 diagnostics, and Neovim's built-in `default` colorscheme. To match the colors and
@@ -176,12 +176,11 @@ require("irodori").setup({
 
 </details>
 
-### Powerline
+### Modern Powerline
 
-A full, colorful makeover: a fixed pastel palette, angled segments that follow
-the current mode, clickable buffer tabs, active/inactive breadcrumbs, and
-relative line numbers with a highlighted current line. Use a terminal or GUI
-font with Powerline glyphs (for example, a [Nerd Font](https://www.nerdfonts.com/)).
+Rounded, mode-colored pills, file icons on clickable buffer tabs, Git/jj and
+diagnostic icons, active/inactive window breadcrumbs, and a highlighted
+relative-number gutter. Requires a Nerd Font in your terminal or GUI.
 
 ![Powerline layout](assets/showcase/powerline.png)
 
@@ -193,10 +192,10 @@ the editor's syntax colors.
 
 ```lua
 local c = {
-  base = "#1e1e2e", surface = "#313244", text = "#cdd6f4",
-  muted = "#a6adc8", blue = "#89b4fa", teal = "#94e2d5",
-  mauve = "#cba6f7", green = "#a6e3a1", peach = "#fab387",
-  pink = "#f5c2e7", red = "#f38ba8", yellow = "#f9e2af",
+  bg = "#191b29", surface = "#2a3044", fg = "#c0caf5",
+  muted = "#8993b5", blue = "#7aa2f7", cyan = "#7dcfff",
+  purple = "#bb9af7", green = "#9ece6a", orange = "#ff9e64",
+  pink = "#f7768e", yellow = "#e0af68",
 }
 
 vim.o.termguicolors = true
@@ -212,119 +211,144 @@ local function hl(name, fg, bg, bold)
 end
 
 local function accent(name, fg, bg, bold)
-  return hl("IrodoriPowerline" .. name, fg, bg, bold)
+  return hl("IrodoriModern" .. name, fg, bg, bold)
 end
 
 local function paint(group, format)
   return "%#" .. group .. "#" .. format .. "%*"
 end
 
-local function segment(name, format, bg, fg)
-  return { format = " " .. format .. " ", hl = accent(name, fg or c.base, bg, true) }
+local function pill(name, bg, fg)
+  local body = accent(name, fg, bg, true)
+  local cap = accent(name .. "Cap", bg, c.bg)
+  return function(format)
+    return {
+      format = paint(cap, "") .. paint(body, " " .. format .. " ") .. paint(cap, ""),
+    }
+  end
 end
 
-local function edge(name, glyph, fg, bg)
-  return { format = glyph, hl = accent(name, fg, bg) }
-end
+hl("StatusLine", c.fg, c.bg)
+hl("TabLineFill", c.fg, c.bg)
+hl("TabLine", c.muted, c.bg)
+hl("WinBar", c.fg, c.bg)
+hl("WinBarNC", c.muted, c.bg)
 
-hl("StatusLine", c.text, c.base)
-hl("TabLineFill", c.text, c.base)
-hl("TabLine", c.muted, c.base)
-hl("WinBar", c.text, c.base)
-hl("WinBarNC", c.muted, c.base)
+local file_icons = {
+  lua = "", markdown = "", md = "", python = "", py = "",
+  rust = "", rs = "", javascript = "", js = "",
+  typescript = "", ts = "", json = "", toml = "",
+  yaml = "", yml = "", sh = "",
+}
+
+local function file_icon(buf, name)
+  local icon = file_icons[vim.bo[buf].filetype]
+  if icon then return icon end
+  local ext = (name or vim.api.nvim_buf_get_name(buf)):match("%.([^./\\]+)$")
+  return file_icons[ext] or ""
+end
 
 local modes = {
-  n = { "NORMAL", c.blue },
-  i = { "INSERT", c.green },
-  v = { "VISUAL", c.mauve },
-  V = { "V-LINE", c.mauve },
-  ["\22"] = { "V-BLOCK", c.mauve },
-  s = { "SELECT", c.pink },
-  S = { "S-LINE", c.pink },
-  ["\19"] = { "S-BLOCK", c.pink },
-  R = { "REPLACE", c.red },
-  c = { "COMMAND", c.yellow },
-  t = { "TERMINAL", c.green },
-  r = { "PROMPT", c.yellow },
-  ["!"] = { "SHELL", c.peach },
-  other = { "OTHER", c.peach },
+  n = { " NORMAL", c.blue },
+  i = { " INSERT", c.green },
+  v = { " VISUAL", c.purple },
+  V = { " V-LINE", c.purple },
+  ["\22"] = { " V-BLOCK", c.purple },
+  s = { " SELECT", c.purple },
+  S = { " S-LINE", c.purple },
+  ["\19"] = { " S-BLOCK", c.purple },
+  R = { " REPLACE", c.pink },
+  c = { " COMMAND", c.yellow },
+  t = { " TERMINAL", c.green },
+  r = { " PROMPT", c.yellow },
+  ["!"] = { " SHELL", c.orange },
+  other = { " OTHER", c.orange },
 }
 
 local mode_blocks = {}
 for key, mode in pairs(modes) do
-  local name = "Mode" .. mode[1]:gsub("%W", "")
-  local badge = accent(name, c.base, mode[2], true)
-  local cap = accent(name .. "Edge", mode[2], c.teal)
-  mode_blocks[key] = { format = paint(badge, " " .. mode[1] .. " ") .. paint(cap, "") }
+  local name = "Mode" .. mode[1]:gsub("[^%w]", "")
+  mode_blocks[key] = pill(name, mode[2], c.bg)(mode[1])
 end
 
-local function breadcrumb(name, fg, bg)
-  local path = accent(name, fg, bg, true)
-  local cap = accent(name .. "Edge", bg, c.base)
-  return { format = paint(path, " %<%f%m%r ") .. paint(cap, "") }
-end
+local diagnostic_icons = { error = "", warn = "", info = "", hint = "" }
+local severity = vim.diagnostic.severity
+vim.diagnostic.config({
+  signs = { text = {
+    [severity.ERROR] = diagnostic_icons.error,
+    [severity.WARN] = diagnostic_icons.warn,
+    [severity.INFO] = diagnostic_icons.info,
+    [severity.HINT] = diagnostic_icons.hint,
+  } },
+})
 
-local active_path = breadcrumb("PathActive", c.base, c.teal)
-local inactive_path = breadcrumb("PathInactive", c.muted, c.surface)
-local muted = accent("Muted", c.muted, c.base)
-local number = accent("Number", c.muted, c.base)
-local current = accent("CurrentNumber", c.base, c.peach, true)
-local space = { text = " " }
+local file = pill("File", c.surface, c.cyan)
+local path_active = pill("PathActive", c.surface, c.cyan)
+local path_inactive = pill("PathInactive", c.surface, c.muted)
+local branch = accent("Branch", c.green, c.bg, true)
+local muted = accent("Muted", c.muted, c.bg)
+local number = accent("Number", c.muted, c.bg)
+local current = accent("CurrentNumber", c.bg, c.blue, true)
 
 require("irodori").setup({
+  components = {
+    buffers = {
+      label = function(buf, name)
+        return file_icon(buf, name) .. " " .. name
+      end,
+    },
+    diagnostics = {
+      labels = {
+        error = diagnostic_icons.error .. " ",
+        warn = diagnostic_icons.warn .. " ",
+        info = diagnostic_icons.info .. " ",
+        hint = diagnostic_icons.hint .. " ",
+      },
+    },
+    vcs = {
+      prefixes = { git = " ", jj = " jj " },
+      hl = branch,
+    },
+  },
   statusline = {
-    separator = "",
-    laststatus = 3,
     left = {
       function()
         return mode_blocks[vim.api.nvim_get_mode().mode:sub(1, 1)] or mode_blocks.other
       end,
-      segment("File", "%<%t%m%r", c.teal),
-      edge("FileEdge", "", c.teal, c.base),
-      space,
+      function(ctx) return file(file_icon(ctx.buf) .. " %<%t%m%r") end,
       "vcs",
     },
     center = {
       function(ctx)
-        if ctx.width > 90 then
+        if ctx.width > 96 then
           local buf = vim.bo[ctx.buf]
           local encoding = buf.fileencoding ~= "" and buf.fileencoding or vim.o.encoding
-          return { text = encoding .. " · " .. buf.fileformat, hl = muted }
+          return { text = " " .. encoding .. "   " .. buf.fileformat, hl = muted }
         end
       end,
     },
     right = {
       "diagnostics",
-      space,
-      edge("TypeEdge", "", c.peach, c.base),
-      segment("Type", "%y", c.peach),
-      edge("PositionEdge", "", c.mauve, c.peach),
-      segment("Position", "%l:%c", c.mauve),
-      edge("ProgressEdge", "", c.green, c.mauve),
-      segment("Progress", "%p%%", c.green),
+      pill("Type", c.surface, c.purple)(" %y"),
+      pill("Position", c.purple, c.bg)(" %l:%c"),
+      pill("Progress", c.green, c.bg)(" %p%%"),
     },
   },
   tabline = {
-    separator = "",
-    left = {
-      segment("Brand", "IRODORI", c.pink),
-      edge("BrandEdge", "", c.pink, c.base),
-      space,
-      "buffers",
-    },
-    right = {
-      "tabs",
-      space,
-      edge("TabEndEdge", "", c.blue, c.base),
-      segment("TabEnd", "NVIM", c.blue),
-    },
+    left = { pill("Brand", c.blue, c.bg)(" irodori"), "buffers" },
+    right = { "tabs", pill("Session", c.surface, c.cyan)(" %{tabpagenr('$')}") },
   },
   winbar = {
-    separator = "",
-    left = { function(ctx) return ctx.active and active_path or inactive_path end },
+    left = {
+      function(ctx)
+        local path = ctx.active and path_active or path_inactive
+        return path(" %<%f%m%r")
+      end,
+    },
     right = {
-      edge("WinTypeEdge", "", c.surface, c.base),
-      segment("WinType", "%y", c.surface, c.text),
+      function(ctx)
+        return { text = file_icon(ctx.buf) .. " " .. vim.bo[ctx.buf].filetype, hl = muted }
+      end,
     },
   },
   statuscolumn = {
@@ -332,16 +356,19 @@ require("irodori").setup({
       "sign",
       "fold",
       function(ctx)
+        local focused = ctx.active and ctx.relnum == 0 and ctx.virtnum == 0
         local value = ctx.virtnum == 0 and (ctx.relnum == 0 and ctx.lnum or ctx.relnum) or ""
-        local group = ctx.active and ctx.relnum == 0 and ctx.virtnum == 0 and current or number
-        return { format = "%=" .. value .. " ", hl = group }
+        return {
+          format = "%=" .. (focused and " " or "") .. value .. " ",
+          hl = focused and current or number,
+        }
       end,
     },
   },
 })
 
 -- Irodori generates this group during setup; override it afterwards.
-hl("IrodoriTabActive", c.base, c.mauve, true)
+hl("IrodoriTabActive", c.bg, c.purple, true)
 ```
 
 </details>
@@ -401,6 +428,19 @@ by default, empty for statuscolumn). A component can be:
 - `{ text = "100%", hl = "Comment" }`: literal text, optionally highlighted.
 - `{ format = "%l:%c", hl = "Comment" }`: native statusline format, optionally highlighted.
 - A function returning a literal string, one of the tables above, or `nil` to hide it.
+
+To customize built-in labels without replacing their caching or click handling,
+pass a `components` table to `setup()`:
+
+| Option | Meaning |
+| --- | --- |
+| `components.buffers.label` | `function(buf, name)` returning a literal buffer label (or `nil` for the usual name). The modified `+` suffix and click handling are preserved. Names and filetype changes invalidate the label cache. |
+| `components.diagnostics.labels` | Literal prefixes for `error`, `warn`, `info`, and `hint`, including any desired spacing. Unspecified prefixes keep `E`, `W`, `I`, and `H`; an empty string shows only the count. |
+| `components.vcs.prefixes` | Literal prefixes for `git` and `jj`; defaults are `""` and `"jj "`. Prefixes are shown only when a VCS label is available. |
+| `components.vcs.hl` | Highlight group for the VCS label, default `Comment`. |
+
+These options can be used with icons from any font, as in the Modern Powerline
+example, without adding a runtime dependency or changing the default layout.
 
 The generated highlights are `IrodoriModeNormal`, `IrodoriModeInsert`,
 `IrodoriModeVisual`, `IrodoriModeReplace`, `IrodoriModeCommand`,

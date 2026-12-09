@@ -1,7 +1,9 @@
 local api = vim.api
 local M = {}
 local diagnostics = {}
+local diagnostic_labels = {}
 local buffers
+local buffer_label
 local vcs
 
 local modes = {
@@ -21,11 +23,15 @@ local modes = {
 }
 
 local severities = {
-  { vim.diagnostic.severity.ERROR, "E", "DiagnosticError" },
-  { vim.diagnostic.severity.WARN, "W", "DiagnosticWarn" },
-  { vim.diagnostic.severity.INFO, "I", "DiagnosticInfo" },
-  { vim.diagnostic.severity.HINT, "H", "DiagnosticHint" },
+  { vim.diagnostic.severity.ERROR, "error", "E", "DiagnosticError" },
+  { vim.diagnostic.severity.WARN, "warn", "W", "DiagnosticWarn" },
+  { vim.diagnostic.severity.INFO, "info", "I", "DiagnosticInfo" },
+  { vim.diagnostic.severity.HINT, "hint", "H", "DiagnosticHint" },
 }
+
+local function escape(text)
+  return (vim.fn.strtrans(text):gsub("%%", "%%%%"))
+end
 
 local function diagnostic_format(buf)
   local counts = vim.diagnostic.count(buf)
@@ -33,7 +39,7 @@ local function diagnostic_format(buf)
   for _, severity in ipairs(severities) do
     local count = counts[severity[1]] or 0
     if count > 0 then
-      parts[#parts + 1] = "%#" .. severity[3] .. "#" .. severity[2] .. count .. "%*"
+      parts[#parts + 1] = "%#" .. severity[4] .. "#" .. diagnostic_labels[severity[1]] .. count .. "%*"
     end
   end
   local format = { format = table.concat(parts, " ") }
@@ -47,9 +53,10 @@ local function buffer_list()
     if vim.bo[buf].buflisted then
       local name = api.nvim_buf_get_name(buf)
       name = name == "" and "[No Name]" or vim.fs.basename(name)
+      local label = buffer_label and buffer_label(buf, name) or name
       result[#result + 1] = {
         buf = buf,
-        label = vim.fn.strtrans(name):gsub("%%", "%%%%"),
+        label = escape(label),
       }
     end
   end
@@ -111,13 +118,20 @@ M.items = {
   end,
 }
 
-function M.start(group, used)
+function M.start(group, used, config)
+  config = config or {}
   diagnostics, buffers = {}, nil
+  buffer_label = config.buffers and config.buffers.label
   if used.vcs then
     vcs = require("irodori.vcs")
-    vcs.start(group)
+    vcs.start(group, config.vcs)
   end
   if used.diagnostics then
+    local labels = config.diagnostics and config.diagnostics.labels
+    for _, severity in ipairs(severities) do
+      local label = labels and labels[severity[2]]
+      diagnostic_labels[severity[1]] = label ~= nil and escape(label) or severity[3]
+    end
     api.nvim_create_autocmd("DiagnosticChanged", {
       group = group,
       callback = function(event)
@@ -136,7 +150,11 @@ function M.start(group, used)
     local function invalidate()
       buffers = nil
     end
-    api.nvim_create_autocmd({ "BufAdd", "BufDelete", "BufWipeout", "BufFilePost" }, {
+    local events = { "BufAdd", "BufDelete", "BufWipeout", "BufFilePost" }
+    if buffer_label then
+      events[#events + 1] = "FileType"
+    end
+    api.nvim_create_autocmd(events, {
       group = group,
       callback = invalidate,
     })

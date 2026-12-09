@@ -60,6 +60,74 @@ T["default surfaces render and buffer labels are clickable"] = function()
   contains(line(1), "renamed.lua")
 end
 
+T["custom buffer labels follow filetype, stay clickable, and reset on setup"] = function()
+  child.api.nvim_buf_set_name(0, "alpha%name.lua")
+  child.cmd("badd beta.md")
+  child.lua([[
+    vim.bo.filetype = 'lua'
+    require('irodori').setup({
+      components = {
+        buffers = {
+          label = function(buf, name)
+            local ft = vim.bo[buf].filetype
+            if ft ~= '' then return '[' .. ft .. '%] ' .. name end
+          end,
+        },
+      },
+    })
+  ]])
+  local top = line(1)
+  contains(top, "[lua%] alpha%name.lua")
+  contains(top, "beta.md")
+  local col = assert(top:find("beta.md", 1, true)) - 1
+  child.api.nvim_input_mouse("left", "press", "", 0, 0, col)
+  child.api.nvim_input_mouse("left", "release", "", 0, 0, col)
+  expect.equality(
+    vim.wait(1000, function()
+      return child.lua_get("vim.fn.expand('%:t')") == "beta.md"
+    end),
+    true
+  )
+  child.lua([[vim.bo.filetype = 'markdown']])
+  child.api.nvim_buf_set_lines(0, 0, -1, false, { "modified" })
+  child.cmd("redraw!")
+  contains(line(1), "[markdown%] beta.md+")
+  child.cmd("file renamed.md")
+  contains(line(1), "[markdown%] renamed.md+")
+  child.lua([[require('irodori').setup()]])
+  top = line(1)
+  contains(top, "renamed.md+")
+  expect.equality(top:find("[markdown%]", 1, true), nil)
+end
+
+T["custom diagnostic labels are literal, retain highlights, and refresh counts"] = function()
+  child.lua([[
+    require('irodori').setup({
+      components = {diagnostics = {labels = {error = 'ERR% ', warn = ''}}},
+    })
+    vim.g.test_diagnostics = vim.api.nvim_create_namespace('test-labels')
+    vim.diagnostic.set(vim.g.test_diagnostics, 0, {
+      {lnum = 0, col = 0, severity = vim.diagnostic.severity.ERROR, message = 'bad'},
+      {lnum = 0, col = 0, severity = vim.diagnostic.severity.WARN, message = 'warn'},
+      {lnum = 0, col = 0, severity = vim.diagnostic.severity.INFO, message = 'info'},
+    })
+  ]])
+  contains(status(), "ERR% 1 1 I1")
+  expect.equality(status_group("DiagnosticError"), true)
+  expect.equality(status_group("DiagnosticWarn"), true)
+  child.lua([[
+    vim.diagnostic.set(vim.g.test_diagnostics, 0, {
+      {lnum = 0, col = 0, severity = vim.diagnostic.severity.ERROR, message = 'bad'},
+      {lnum = 0, col = 0, severity = vim.diagnostic.severity.ERROR, message = 'worse'},
+    })
+  ]])
+  contains(status(), "ERR% 2")
+  expect.equality(status():find("I1", 1, true), nil)
+  child.lua([[require('irodori').setup()]])
+  contains(status(), "E2")
+  expect.equality(status():find("ERR%", 1, true), nil)
+end
+
 T["default accents use contrasting colors and follow the current mode"] = function()
   child.lua([[
     vim.cmd.colorscheme('default')
