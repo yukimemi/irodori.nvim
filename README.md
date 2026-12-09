@@ -37,6 +37,119 @@ With any other plugin manager, add the plugin and call:
 require("irodori").setup()
 ```
 
+## Showcase
+
+Pick one layout below and paste its Lua block into your Neovim configuration after
+irodori is on the runtime path. No extra plugins or icon fonts are required.
+
+All screenshots use the same two splits, an ordinary Git repository, sample
+diagnostics, and Neovim's built-in `default` colorscheme. To match the colors and
+editor options in the screenshots, use this before the layout of your choice:
+
+```lua
+vim.o.background = "dark"
+vim.o.termguicolors = true
+vim.cmd.colorscheme("default")
+vim.o.number = true
+vim.o.signcolumn = "yes"
+vim.o.showmode = false
+vim.o.ruler = false
+```
+
+### Default
+
+One global statusline with the essentials, clickable buffer tabs, and file paths
+above each split.
+
+![Default layout](assets/showcase/default.png)
+
+```lua
+require("irodori").setup()
+```
+
+### Minimal
+
+A quiet editing surface with just the filename, cursor position, and line
+numbers. No tabline or winbar.
+
+![Minimal layout](assets/showcase/minimal.png)
+
+```lua
+vim.o.signcolumn = "no"
+
+require("irodori").setup({
+  statusline = {
+    left = { "filename" },
+    right = { "position" },
+  },
+  tabline = { showtabline = 0 },
+  winbar = { left = {} },
+  statuscolumn = { left = { "number" } },
+})
+```
+
+### Split-focused
+
+A separate statusline in each window, centered filenames, and filetypes in
+the winbars. Diagnostics and cursor positions are visible for each split.
+
+![Split-focused layout](assets/showcase/splits.png)
+
+```lua
+require("irodori").setup({
+  statusline = {
+    laststatus = 2,
+    left = { "mode" },
+    center = { "filename" },
+    right = { "diagnostics", "position" },
+    separator = " · ",
+  },
+  winbar = {
+    left = { "filepath" },
+    right = { "filetype" },
+  },
+})
+```
+
+### Color accents
+
+Custom highlight groups give the filename and cursor position their own color
+blocks. A Lua component shows the encoding only when the statusline is wide
+enough.
+
+![Color accents layout](assets/showcase/accents.png)
+
+```lua
+vim.api.nvim_set_hl(0, "IrodoriFile", {
+  fg = "#15202b", bg = "#8bd5ca", bold = true,
+})
+vim.api.nvim_set_hl(0, "IrodoriPosition", {
+  fg = "#15202b", bg = "#c6a0f6", bold = true,
+})
+
+require("irodori").setup({
+  statusline = {
+    left = {
+      "mode",
+      { format = " %t%m%r ", hl = "IrodoriFile" },
+      "vcs",
+    },
+    center = { "filetype" },
+    right = {
+      "diagnostics",
+      function(ctx)
+        if ctx.width > 90 then
+          return { text = vim.bo[ctx.buf].fileencoding, hl = "Comment" }
+        end
+      end,
+      "progress",
+      { format = " %l:%c ", hl = "IrodoriPosition" },
+    },
+    separator = " · ",
+  },
+})
+```
+
 ## Defaults
 
 | Surface | Default |
