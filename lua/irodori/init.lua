@@ -3,8 +3,8 @@ local api = vim.api
 
 local defaults = {
   statusline = {
-    left = { "mode", "filename", "vcs" },
-    right = { "diagnostics", "filetype", "position", "progress" },
+    left = { "mode", { format = " %<%t%m%r ", hl = "IrodoriFilename" }, "vcs" },
+    right = { "diagnostics", "filetype", "progress", { format = " %l:%c ", hl = "IrodoriCursor" } },
     laststatus = 3,
   },
   tabline = {
@@ -162,6 +162,7 @@ function M.setup(opts)
   local components = require("irodori.components")
   local used = {}
   group = api.nvim_create_augroup("Irodori", { clear = true })
+  require("irodori.colors").start(group)
   for surface, default in pairs(defaults) do
     local config = opts[surface]
     if config ~= false and (type(config) ~= "table" or config.enabled ~= false) then

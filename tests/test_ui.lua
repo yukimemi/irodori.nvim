@@ -22,6 +22,18 @@ local function status()
   return child.lua_get([[vim.api.nvim_eval_statusline(vim.o.statusline, {maxwidth = 100}).str]])
 end
 
+local function status_group(name)
+  local highlights = child.lua_get([[vim.api.nvim_eval_statusline(vim.o.statusline, {
+    maxwidth = 100, highlights = true,
+  }).highlights]])
+  for _, hl in ipairs(highlights) do
+    if hl.group == name or vim.tbl_contains(hl.groups or {}, name) then
+      return true
+    end
+  end
+  return false
+end
+
 T["default surfaces render and buffer labels are clickable"] = function()
   child.api.nvim_buf_set_name(0, "alpha%name.lua")
   child.cmd("badd beta.lua")
@@ -46,6 +58,117 @@ T["default surfaces render and buffer labels are clickable"] = function()
   )
   child.cmd("file renamed.lua")
   contains(line(1), "renamed.lua")
+end
+
+T["default accents use contrasting colors and follow the current mode"] = function()
+  child.lua([[
+    vim.cmd.colorscheme('default')
+    local hl = vim.api.nvim_set_hl
+    hl(0, 'DiagnosticInfo', {fg = 0x123456, ctermfg = 12})
+    hl(0, 'DiagnosticOk', {fg = 0x9ece6a, ctermfg = 8})
+    hl(0, 'DiagnosticHint', {fg = 0x8bd5ca, ctermfg = 14})
+    hl(0, 'DiagnosticWarn', {fg = 0xfce094, ctermfg = 220})
+    hl(0, 'DiagnosticError', {fg = 0xf7768e, ctermfg = 9})
+    vim.cmd('file alpha.lua')
+    vim.cmd('badd beta.lua')
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})
+    require('irodori').setup()
+    vim.cmd('redraw!')
+  ]])
+  local colors = child.lua_get([[(function()
+    local function get(name)
+      local hl = vim.api.nvim_get_hl(0, {name = name, link = false})
+      return {hl.fg, hl.bg, hl.ctermfg, hl.ctermbg}
+    end
+    return {get('IrodoriModeNormal'), get('IrodoriFilename'), get('IrodoriTabActive'),
+      get('IrodoriCursor'), get('IrodoriModeVisual'), get('IrodoriModeInsert')}
+  end)()]])
+  expect.equality(colors, {
+    { 0xffffff, 0x123456, 15, 12 },
+    { 0x000000, 0x8bd5ca, 0, 14 },
+    { 0x000000, 0x8bd5ca, 0, 14 },
+    { 0x000000, 0xfce094, 0, 220 },
+    { 0x000000, 0xc1a5ac, 0, 13 },
+    { 0x000000, 0x9ece6a, 0, 8 },
+  })
+  local screenshot = child.get_screenshot()
+  local function attr(row, text)
+    local col = assert(table.concat(screenshot.text[row]):find(text, 1, true))
+    return screenshot.attr[row][col]
+  end
+  expect.equality(attr(1, "alpha.lua") == attr(1, "beta.lua"), false)
+  expect.equality(attr(23, "NORMAL") == attr(23, "alpha.lua"), false)
+  expect.equality(attr(23, "alpha.lua") == attr(23, "1:1"), false)
+  expect.equality(status_group("IrodoriModeNormal"), true)
+  expect.equality(status_group("IrodoriFilename"), true)
+  expect.equality(status_group("IrodoriCursor"), true)
+
+  child.type_keys("i")
+  contains(line(23), "INSERT")
+  expect.equality(status_group("IrodoriModeInsert"), true)
+  child.type_keys("<Esc>", "v")
+  contains(line(23), "VISUAL")
+  expect.equality(status_group("IrodoriModeVisual"), true)
+end
+
+T["default winbar preserves the native active and inactive foregrounds"] = function()
+  child.lua([[
+    vim.o.termguicolors = true
+    vim.o.splitright = true
+    vim.cmd('file first.lua')
+    vim.cmd('vnew second.lua')
+    vim.api.nvim_set_hl(0, 'WinBar', {fg = 0xffffff, bg = 0x111111})
+    vim.api.nvim_set_hl(0, 'WinBarNC', {fg = 0x888888, bg = 0x111111})
+    vim.api.nvim_set_hl(0, 'Directory', {fg = 0x00ffff})
+    require('irodori').setup()
+    vim.cmd('redraw!')
+  ]])
+  local screenshot = child.get_screenshot()
+  local text = table.concat(screenshot.text[2])
+  local first = assert(text:find("first.lua", 1, true))
+  local second = assert(text:find("second.lua", 1, true))
+  expect.equality(screenshot.attr[2][first] == screenshot.attr[2][second], false)
+end
+
+T["palette refreshes on colorscheme changes and stops refreshing when disabled"] = function()
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'DiagnosticInfo', {fg = 0x123456})
+    require('irodori').setup()
+    vim.cmd.colorscheme('habamax')
+  ]])
+  local colors = child.lua_get([[(function()
+    local hl = vim.api.nvim_get_hl
+    return {hl(0, {name = 'IrodoriModeNormal'}).bg, hl(0, {name = 'DiagnosticInfo', link = false}).fg}
+  end)()]])
+  expect.equality(colors[1], colors[2])
+  expect.equality(colors[1] == 0x123456, false)
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'DiagnosticInfo', {ctermfg = 16})
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  local fallback = child.lua_get([[vim.api.nvim_get_hl(0, {name = 'IrodoriModeNormal'}).bg]])
+  expect.equality(type(fallback), "number")
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, {name = 'IrodoriModeNormal'}).ctermfg]]), 15)
+  child.lua([[
+    require('irodori').disable()
+    vim.api.nvim_set_hl(0, 'DiagnosticInfo', {fg = 0x123456})
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, {name = 'IrodoriModeNormal'}).bg]]), fallback)
+end
+
+T["plain filename and position components remain unstyled in custom layouts"] = function()
+  child.lua([[
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})
+    require('irodori').setup({
+      statusline = {left = {'filename'}, right = {'position'}},
+      tabline = false,
+      winbar = false,
+    })
+  ]])
+  contains(status(), "1:1")
+  expect.equality(status_group("IrodoriFilename"), false)
+  expect.equality(status_group("IrodoriCursor"), false)
 end
 
 T["literal text, native formats, contextual functions and empty sections"] = function()
