@@ -5,19 +5,19 @@ local buffers
 local vcs
 
 local modes = {
-  n = { "NORMAL", "StatusLine" },
-  i = { "INSERT", "DiffAdd" },
-  v = { "VISUAL", "Visual" },
-  V = { "V-LINE", "Visual" },
-  ["\22"] = { "V-BLOCK", "Visual" },
-  s = { "SELECT", "Visual" },
-  S = { "S-LINE", "Visual" },
-  ["\19"] = { "S-BLOCK", "Visual" },
-  R = { "REPLACE", "DiffChange" },
-  c = { "COMMAND", "IncSearch" },
-  t = { "TERMINAL", "DiffAdd" },
-  r = { "PROMPT", "IncSearch" },
-  ["!"] = { "SHELL", "IncSearch" },
+  n = { "NORMAL", "IrodoriModeNormal" },
+  i = { "INSERT", "IrodoriModeInsert" },
+  v = { "VISUAL", "IrodoriModeVisual" },
+  V = { "V-LINE", "IrodoriModeVisual" },
+  ["\22"] = { "V-BLOCK", "IrodoriModeVisual" },
+  s = { "SELECT", "IrodoriModeVisual" },
+  S = { "S-LINE", "IrodoriModeVisual" },
+  ["\19"] = { "S-BLOCK", "IrodoriModeVisual" },
+  R = { "REPLACE", "IrodoriModeReplace" },
+  c = { "COMMAND", "IrodoriModeCommand" },
+  t = { "TERMINAL", "IrodoriModeInsert" },
+  r = { "PROMPT", "IrodoriModeCommand" },
+  ["!"] = { "SHELL", "IrodoriModeCommand" },
 }
 
 local severities = {
@@ -64,7 +64,7 @@ M.items = {
     end
     local mode = api.nvim_get_mode().mode
     local entry = modes[mode:sub(1, 1)]
-    return { text = " " .. (entry and entry[1] or mode) .. " ", hl = entry and entry[2] or "StatusLine" }
+    return { text = " " .. (entry and entry[1] or mode) .. " ", hl = entry and entry[2] or "IrodoriModeNormal" }
   end,
   filename = { format = "%<%t%m%r" },
   filepath = { format = "%<%f%m%r" },
@@ -83,7 +83,7 @@ M.items = {
   buffers = function(ctx)
     local parts = {}
     for _, item in ipairs(buffers or buffer_list()) do
-      local hl = item.buf == ctx.buf and "TabLineSel" or "TabLine"
+      local hl = item.buf == ctx.buf and "IrodoriTabActive" or "TabLine"
       local modified = vim.bo[item.buf].modified and "+" or ""
       parts[#parts + 1] = "%#"
         .. hl
@@ -104,7 +104,7 @@ M.items = {
     local current = api.nvim_get_current_tabpage()
     local parts = {}
     for i, tab in ipairs(tabs) do
-      local hl = tab == current and "TabLineSel" or "TabLine"
+      local hl = tab == current and "IrodoriTabActive" or "TabLine"
       parts[#parts + 1] = "%#" .. hl .. "#%" .. i .. "T " .. i .. " %T%*"
     end
     return { format = table.concat(parts) }

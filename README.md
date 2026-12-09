@@ -58,8 +58,8 @@ vim.o.ruler = false
 
 ### Default
 
-One global statusline with the essentials, clickable buffer tabs, and file paths
-above each split.
+One global statusline with mode, filename, and cursor-position color blocks.
+The active buffer tab and window paths use accents from your colorscheme.
 
 ![Default layout](assets/showcase/default.png)
 
@@ -159,7 +159,10 @@ require("irodori").setup({
 | Winbar | Relative file path, modified and readonly flags |
 | Statuscolumn | Native signs, folds, and numbers |
 
-Irodori uses the current colorscheme's highlight groups. Git branches and jj change
+Mode, filename, cursor-position, and active-tab accents are derived from the
+current colorscheme and refreshed when you switch colorschemes. The mode color
+also changes as you enter insert, visual, or other modes.
+Ordinary Neovim highlight groups are left untouched. Git branches and jj change
 IDs are detected automatically, with jj taking precedence in colocated repositories.
 Git integrations with gitsigns.nvim or mini.git are reused when available; otherwise
 VCS information is queried asynchronously and cached by repository. No commands run
@@ -202,6 +205,13 @@ by default, empty for statuscolumn). A component can be:
 - `{ text = "100%", hl = "Comment" }`: literal text, optionally highlighted.
 - `{ format = "%l:%c", hl = "Comment" }`: native statusline format, optionally highlighted.
 - A function returning a literal string, one of the tables above, or `nil` to hide it.
+
+The generated highlights are `IrodoriModeNormal`, `IrodoriModeInsert`,
+`IrodoriModeVisual`, `IrodoriModeReplace`, `IrodoriModeCommand`,
+`IrodoriFilename`, `IrodoriCursor`, and `IrodoriTabActive`.
+Override them with `vim.api.nvim_set_hl()` after `setup()` or in a `ColorScheme`
+autocmd registered after setup. Plain built-in `filename` and `position`
+components remain unstyled for custom layouts.
 
 Functions receive `ctx.surface`, `ctx.win`, `ctx.buf`, `ctx.active`, and `ctx.width`.
 Statuscolumn functions also receive `ctx.lnum`, `ctx.relnum`, and `ctx.virtnum`.
