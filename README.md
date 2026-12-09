@@ -59,7 +59,7 @@ vim.o.ruler = false
 ### Default
 
 One global statusline with mode, filename, and cursor-position color blocks.
-The active buffer tab and window paths use accents from your colorscheme.
+The active buffer tab uses an accent from your colorscheme.
 
 ![Default layout](assets/showcase/default.png)
 

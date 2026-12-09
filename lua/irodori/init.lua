@@ -12,7 +12,7 @@ local defaults = {
     right = { "tabs" },
     showtabline = 2,
   },
-  winbar = { left = { { format = "%<%f%m%r", hl = "Directory" } } },
+  winbar = { left = { "filepath" } },
   statuscolumn = {
     left = { "sign", "fold", "number" },
     separator = "",

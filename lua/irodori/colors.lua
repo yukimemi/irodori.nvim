@@ -11,6 +11,25 @@ local palette = {
   { "IrodoriCursor", "DiagnosticWarn", 0xe0af68, 11 },
 }
 
+local ansi = {
+  0x000000,
+  0x800000,
+  0x008000,
+  0x808000,
+  0x000080,
+  0x800080,
+  0x008080,
+  0xc0c0c0,
+  0x808080,
+  0xff0000,
+  0x00ff00,
+  0xffff00,
+  0x0000ff,
+  0xff00ff,
+  0x00ffff,
+  0xffffff,
+}
+
 local function linear(channel)
   channel = channel / 255
   return channel <= 0.04045 and channel / 12.92 or ((channel + 0.055) / 1.055) ^ 2.4
@@ -37,7 +56,7 @@ end
 
 local function cterm_dark(color)
   if color < 16 then
-    return color < 7 and color ~= 3 or color == 8
+    return dark(ansi[color + 1])
   end
   if color >= 232 then
     return dark((8 + 10 * (color - 232)) * 0x010101)
