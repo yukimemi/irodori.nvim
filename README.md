@@ -181,6 +181,7 @@ require("irodori").setup({
 Rounded, mode-colored pills, file icons on clickable buffer tabs, Git/jj and
 diagnostic icons, active/inactive window breadcrumbs, and a highlighted
 relative-number gutter. Requires a Nerd Font in your terminal or GUI.
+The encoding shows a bomb icon only when the buffer has a BOM.
 
 ![Powerline layout](assets/showcase/powerline.png)
 
@@ -323,7 +324,8 @@ require("irodori").setup({
         if ctx.width > 96 then
           local buf = vim.bo[ctx.buf]
           local encoding = buf.fileencoding ~= "" and buf.fileencoding or vim.o.encoding
-          return { text = " " .. encoding .. "   " .. buf.fileformat, hl = muted }
+          local bom = buf.bomb and " " or ""
+          return { text = " " .. encoding .. bom .. "   " .. buf.fileformat, hl = muted }
         end
       end,
     },
