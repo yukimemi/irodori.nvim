@@ -180,7 +180,7 @@ function M.setup(opts)
       end
     end
   end
-  components.start(group, used)
+  components.start(group, used, opts.components)
 end
 
 function M._select_buffer(buf, _, button)
