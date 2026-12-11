@@ -64,6 +64,7 @@ local function geometry(config, height, title)
     height = height,
     style = "minimal",
     border = border == 2 and config.border or "none",
+    hide = false,
     focusable = false,
     zindex = 70,
   }
@@ -186,7 +187,7 @@ function M.stop()
 end
 
 local function render_now(s)
-  if state ~= s or s.rendering or s.failed then
+  if state ~= s or s.native_level or s.rendering or s.failed then
     return
   end
   s.rendering = true
@@ -278,20 +279,68 @@ function M.start(group, opts)
   end
   local s = { config = config, levels = {}, block = {} }
   state = s
-  vim.ui_attach(ns, { ext_cmdline = true }, function(event, ...)
-    local handler = handlers[event]
-    if state == s and handler then
-      handler(s, ...)
-      -- Literal-key and digraph input can block the event loop immediately
-      -- after this event; the pending character must be drawn synchronously.
-      if event == "cmdline_special_char" and not s.rendering and not vim.in_fast_event() then
-        render_now(s)
-      else
-        schedule(s)
+  local function attach()
+    vim.ui_attach(ns, { ext_cmdline = true }, function(event, ...)
+      local handler = handlers[event]
+      if state == s and handler then
+        handler(s, ...)
+        local entry = current(s)
+        -- Neovim flushes the command line before drawing the substitution preview.
+        -- A delayed redraw cannot update the float while the preview is active.
+        -- Literal-key and digraph input can also block scheduled work.
+        local immediate = event == "cmdline_special_char"
+          or (
+            (event == "cmdline_show" or event == "cmdline_pos")
+            and entry
+            and entry.firstc == ":"
+            and vim.o.inccommand ~= ""
+          )
+        if immediate and not s.rendering and not vim.in_fast_event() then
+          render_now(s)
+        else
+          schedule(s)
+        end
+        return true
       end
-      return true
-    end
-  end)
+    end)
+  end
+  attach()
+  api.nvim_create_autocmd("CmdlineEnter", {
+    group = group,
+    pattern = "@",
+    callback = function()
+      if state ~= s or s.native_level then
+        return
+      end
+      -- Expression mappings hold textlock. Neovim may suppress cmdline_show
+      -- entirely under that lock, so keep native presentation for this prompt.
+      -- Setting the current window to itself is a no-op unless textlock rejects it.
+      if pcall(api.nvim_set_current_win, 0) then
+        return
+      end
+      s.native_level = vim.v.event.cmdlevel
+      if s.win and api.nvim_win_is_valid(s.win) then
+        api.nvim_win_set_config(s.win, { hide = true })
+        s.window_config = nil
+      end
+      vim.ui_detach(ns)
+    end,
+  })
+  api.nvim_create_autocmd("CmdlineLeave", {
+    group = group,
+    pattern = "@",
+    callback = function()
+      if state == s and s.native_level == vim.v.event.cmdlevel then
+        vim.schedule(function()
+          if state == s and s.native_level then
+            s.native_level = nil
+            attach()
+            render_now(s)
+          end
+        end)
+      end
+    end,
+  })
   api.nvim_create_autocmd({ "VimResized", "TabEnter" }, {
     group = group,
     callback = function()

@@ -579,6 +579,9 @@ Neovim's experimental `ext_cmdline` UI extension. Do not enable it alongside
 another plugin that replaces the command line. GUIs that already request
 external command-line presentation at setup are left alone.
 
+Input prompts opened while Neovim locks editing (for example, from an
+expression mapping) use the native command line until the prompt closes.
+
 Disabling Irodori or setting `cmdline = false` on a subsequent `setup()`
 restores the native command line.
 

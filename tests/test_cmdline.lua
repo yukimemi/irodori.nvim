@@ -2,6 +2,7 @@ local child = MiniTest.new_child_neovim()
 local expect = MiniTest.expect
 local ui
 local special_seen
+local command_row
 
 local function ui_request(method, args)
   ui:write(vim.mpack.encode({ 0, 1, method, args }))
@@ -27,7 +28,8 @@ local T = MiniTest.new_set({
       )
       expect.equality(connected, true)
       special_seen = false
-      local unpack = vim.mpack.Unpacker()
+      command_row = {}
+      local decode = vim.mpack.Unpacker()
       ui:read_start(function(_, data)
         if not data then
           return
@@ -35,14 +37,21 @@ local T = MiniTest.new_set({
         local pos = 1
         while pos <= #data do
           local message
-          message, pos = unpack(data, pos)
+          message, pos = decode(data, pos)
           if message and message[1] == 2 and message[2] == "redraw" then
             for _, event in ipairs(message[3]) do
               if event[1] == "grid_line" then
                 for i = 2, #event do
-                  for _, cell in ipairs(event[i][4]) do
+                  local grid, row, col, cells = unpack(event[i])
+                  for _, cell in ipairs(cells) do
                     if cell[1] == "^" then
                       special_seen = true
+                    end
+                    if grid == 1 and row == 23 then
+                      for _ = 1, cell[3] or 1 do
+                        col = col + 1
+                        command_row[col] = cell[1]
+                      end
                     end
                   end
                 end
@@ -196,6 +205,60 @@ T["Unicode editing and nested expression prompts keep the native cursor and text
   child.type_keys("<CR>")
   closed()
   expect.equality(child.lua_get("vim.g.answer"), 42)
+end
+
+for _, mode in ipairs({ "split", "nosplit" }) do
+  T["substitution preview keeps the current command visible with inccommand=" .. mode] = function()
+    child.lua(
+      [[
+      vim.o.inccommand = ...
+      vim.api.nvim_buf_set_lines(0, 0, -1, false, {'before aaa after'})
+      require('irodori').setup({cmdline = true})
+    ]],
+      { mode }
+    )
+    child.type_keys(":%s/aaa/ZZZ/g")
+    local function preview_visible(command)
+      wait_for(function()
+        local text = screen()
+        return text:find(command, 1, true) ~= nil and text:find("before ZZZ after", 1, true) ~= nil
+      end)
+    end
+    preview_visible(":%s/aaa/ZZZ/g")
+    child.type_keys("e")
+    preview_visible(":%s/aaa/ZZZ/ge")
+    child.type_keys("<Esc>")
+    closed()
+    expect.equality(child.api.nvim_get_current_line(), "before aaa after")
+  end
+end
+
+T["expression mappings display the native input prompt before submission"] = function()
+  child.lua([[
+    require('irodori').setup({cmdline = true})
+    vim.keymap.set('n', 'Q', function()
+      vim.g.answer = vim.fn.input('Input: ')
+      return ''
+    end, {expr = true})
+  ]])
+  ui_request("nvim_input", { "Q" })
+  local shown = vim.wait(2000, function()
+    return table.concat(command_row):find("Input: ", 1, true) ~= nil
+  end, 15)
+  ui_request("nvim_input", { "hello" })
+  local typed = vim.wait(2000, function()
+    return table.concat(command_row):find("Input: hello", 1, true) ~= nil
+  end, 15)
+  ui_request("nvim_input", { "<CR>" })
+  expect.equality(shown, true)
+  expect.equality(typed, true)
+  wait_for(function()
+    return child.lua_get("vim.g.answer") == "hello"
+  end)
+  child.type_keys(":echo 1")
+  prompt(":echo 1")
+  child.type_keys("<Esc>")
+  closed()
 end
 
 T["input prompts preserve line breaks and secret input stays masked"] = function()
