@@ -144,6 +144,10 @@ function M.disable()
   if notifications then
     notifications.stop()
   end
+  local cmdline = package.loaded["irodori.cmdline"]
+  if cmdline then
+    cmdline.stop()
+  end
   local column = saved.statuscolumn
   if column then
     for _, win in ipairs(api.nvim_list_wins()) do
@@ -187,6 +191,9 @@ function M.setup(opts)
   components.start(group, used, opts.components)
   if opts.notifications == true or (type(opts.notifications) == "table" and opts.notifications.enabled ~= false) then
     require("irodori.notify").start(group, type(opts.notifications) == "table" and opts.notifications or {})
+  end
+  if opts.cmdline == true or (type(opts.cmdline) == "table" and opts.cmdline.enabled ~= false) then
+    require("irodori.cmdline").start(group, type(opts.cmdline) == "table" and opts.cmdline or {})
   end
 end
 

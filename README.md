@@ -41,7 +41,7 @@ require("irodori").setup()
 
 Pick one layout below and paste its Lua block into your Neovim configuration after
 irodori is on the runtime path. No extra plugins are required; the Powerline
-layout is the only example that needs a [Nerd Font](https://www.nerdfonts.com/).
+and floating command-line examples use a [Nerd Font](https://www.nerdfonts.com/).
 
 All screenshots use the same two splits, an ordinary Git repository, sample
 diagnostics, and Neovim's built-in `default` colorscheme. To match the colors and
@@ -375,6 +375,45 @@ hl("IrodoriTabActive", c.bg, c.purple, true)
 
 </details>
 
+### Floating command line
+
+A centered command palette with an accent and icon for each prompt type.
+Neovim still handles the actual command editing, history, search, and completion.
+
+![Floating command palette](assets/showcase/cmdline.png)
+![Floating search prompt](assets/showcase/cmdline-search.png)
+
+<details>
+<summary>Lua configuration</summary>
+
+```lua
+vim.api.nvim_set_hl(0, "IrodoriPaletteBody", { fg = "#c0caf5", bg = "#24283b" })
+vim.api.nvim_set_hl(0, "IrodoriPaletteCommand", { fg = "#7aa2f7", bg = "#24283b", bold = true })
+vim.api.nvim_set_hl(0, "IrodoriPaletteSearch", { fg = "#9ece6a", bg = "#24283b", bold = true })
+vim.api.nvim_set_hl(0, "IrodoriPaletteExpression", { fg = "#bb9af7", bg = "#24283b", bold = true })
+
+require("irodori").setup({
+  cmdline = {
+    width = 64,
+    row = 0.25,
+    border = "rounded",
+    normal_hl = "IrodoriPaletteBody",
+    icons = { [":"] = "", ["/"] = "", ["?"] = "", ["="] = "", [""] = "" },
+    highlights = {
+      [":"] = "IrodoriPaletteCommand",
+      ["/"] = "IrodoriPaletteSearch",
+      ["?"] = "IrodoriPaletteSearch",
+      ["="] = "IrodoriPaletteExpression",
+    },
+  },
+})
+```
+
+Type `:`, `/`, or `?` to open the corresponding prompt. The screenshots show
+`:lua vim.diagnostic.open_float()` and `/config` before pressing Enter.
+
+</details>
+
 ## Defaults
 
 | Surface | Default |
@@ -383,6 +422,8 @@ hl("IrodoriTabActive", c.bg, c.purple, true)
 | Tabline | Clickable listed buffers, tabpage numbers when multiple tabs exist |
 | Winbar | Relative file path, modified and readonly flags |
 | Statuscolumn | Native signs, folds, and numbers |
+| Notifications | Disabled; optional floating toasts for `vim.notify()` |
+| Command line | Disabled; optional floating command and search prompts |
 
 Mode, filename, cursor-position, and active-tab accents are derived from the
 current colorscheme and refreshed when you switch colorschemes. The mode color
@@ -422,8 +463,8 @@ require("irodori").setup({
 })
 ```
 
-Each surface accepts `left`, `center`, `right`, and `separator` (literal text; space
-by default, empty for statuscolumn). A component can be:
+Each bar or column accepts `left`, `center`, `right`, and `separator` (literal text;
+space by default, empty for statuscolumn). A component can be:
 
 - A built-in name: `mode`, `filename`, `filepath`, `vcs`, `diagnostics`, `filetype`,
   `position`, `progress`, `buffers`, `tabs`, `sign`, `fold`, `number`.
@@ -515,16 +556,42 @@ Disabling or reconfiguring Irodori clears the stack and history and restores
 the previous `vim.notify` if Irodori still owns it. Native command messages
 and `:messages` are unaffected.
 
+## Command line
+
+Set `cmdline = true` to enable the floating command line with the defaults,
+or use the configuration above for a colored palette. No icon font is
+needed by default.
+
+| Option | Default / meaning |
+| --- | --- |
+| `width` | `64` content cells, clamped to the editor width |
+| `row` | `0.25`, vertical position between the top (`0`) and bottom (`1`) of the available editor area |
+| `max_height` | `6` display rows, including wrapped input and multiline command context |
+| `border` | `rounded`; also supports `single`, `double`, and `solid` |
+| `icons` | Optional icon per command-line type, keyed by `:`, `/`, `?`, `=`, or the empty string for `input()` |
+| `titles` | Optional title overrides per command-line type |
+| `highlights` | Optional prompt, title, and border highlight groups per command-line type |
+| `normal_hl` | `NormalFloat`, the highlight group for the input area |
+
+The window is non-focusable; commands, mappings, history, incremental search,
+completion, and `input()` remain native. The command-line presentation uses
+Neovim's experimental `ext_cmdline` UI extension. Do not enable it alongside
+another plugin that replaces the command line. GUIs that already request
+external command-line presentation at setup are left alone.
+
+Disabling Irodori or setting `cmdline = false` on a subsequent `setup()`
+restores the native command line.
+
 ## Performance
 
 Static layouts compile directly to native option strings (including the default
 winbar and statuscolumn). Dynamic layouts use normal Neovim statusline evaluation;
 diagnostic counts and buffer names are cached and updated on relevant events.
 No timers or background workers are needed for the native bars; notification
-timeouts run only for live toasts.
-VCS subprocesses run only on relevant events.
+timeouts run only for live toasts. The floating command line redraws on UI
+events rather than polling. VCS subprocesses run only on relevant events.
 
 ## Direction
 
-Keep the native UI fast and configurable first. Command-line presentation and
-native message presentation are planned as independent, optional surfaces.
+Keep the native UI fast and configurable first. Native message presentation
+is planned as another independent, optional surface.
