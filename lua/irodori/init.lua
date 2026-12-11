@@ -140,6 +140,10 @@ function M.disable()
   if vcs then
     vcs.stop()
   end
+  local notifications = package.loaded["irodori.notify"]
+  if notifications then
+    notifications.stop()
+  end
   local column = saved.statuscolumn
   if column then
     for _, win in ipairs(api.nvim_list_wins()) do
@@ -181,6 +185,9 @@ function M.setup(opts)
     end
   end
   components.start(group, used, opts.components)
+  if opts.notifications == true or (type(opts.notifications) == "table" and opts.notifications.enabled ~= false) then
+    require("irodori.notify").start(group, type(opts.notifications) == "table" and opts.notifications or {})
+  end
 end
 
 function M._select_buffer(buf, _, button)
