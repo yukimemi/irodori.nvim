@@ -25,6 +25,14 @@ local defaults = {
   end,
 }
 
+local function without_autocmds(fn)
+  return function(arg)
+    return vim._with({ noautocmd = true }, function()
+      return fn(arg)
+    end)
+  end
+end
+
 local function close(entry)
   if entry.win and api.nvim_win_is_valid(entry.win) then
     api.nvim_win_close(entry.win, true)
@@ -32,7 +40,7 @@ local function close(entry)
   entry.win = nil
 end
 
-local function dispose(entry)
+local dispose = without_autocmds(function(entry)
   close(entry)
   if entry.timer and not entry.timer:is_closing() then
     entry.timer:stop()
@@ -41,7 +49,7 @@ local function dispose(entry)
   if entry.buf and api.nvim_buf_is_valid(entry.buf) then
     api.nvim_buf_delete(entry.buf, { force = true })
   end
-end
+end)
 
 local function remove(s, index)
   dispose(table.remove(s.visible, index))
@@ -71,7 +79,7 @@ local function window_config(s, entry, width, height, row)
   }
 end
 
-local function reflow(s)
+local reflow = without_autocmds(function(s)
   local first, last, max_width = geometry(s)
   local bottom = s.config.position:sub(1, 6) == "bottom"
   local cursor = bottom and last or first
@@ -108,7 +116,15 @@ local function reflow(s)
       end
     end
   end
-end
+end)
+
+local create_buffer = without_autocmds(function(lines)
+  local buf = api.nvim_create_buf(false, true)
+  api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].bufhidden = "hide"
+  vim.bo[buf].modifiable = false
+  return buf
+end)
 
 local function record(s, message, level, opts)
   local info = levels[level] or levels[vim.log.levels.INFO]
@@ -133,17 +149,7 @@ local function record(s, message, level, opts)
     lines[i] = vim.fn.strtrans(line)
     width = math.max(width, vim.fn.strdisplaywidth(lines[i]))
   end
-  -- Creating a scratch buffer fires BufNew, even for an unlisted buffer.
-  local eventignore = vim.o.eventignore
-  vim.o.eventignore = "all"
-  local created, buf = pcall(api.nvim_create_buf, false, true)
-  vim.o.eventignore = eventignore
-  if not created then
-    error(buf)
-  end
-  api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-  vim.bo[buf].bufhidden = "hide"
-  vim.bo[buf].modifiable = false
+  local buf = create_buffer(lines)
   local toast = { buf = buf, title = title, width = math.max(1, width), hl = s.config.highlights[level] or info.hl }
   s.visible[#s.visible + 1] = toast
   while #s.visible > s.config.max_visible do

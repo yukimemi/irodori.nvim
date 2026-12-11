@@ -155,6 +155,72 @@ T["notification buffers do not fire BufNew"] = function()
   expect.equality(child.lua_get([[#require('irodori.notify').history()]]), 2)
 end
 
+T["notification options do not fire OptionSet"] = function()
+  child.lua([[
+    require('irodori').setup({notifications = {timeout = 0}})
+    vim.g.option_set_count = 0
+    vim.api.nvim_create_autocmd('OptionSet', {
+      callback = function()
+        vim.g.option_set_count = vim.g.option_set_count + 1
+        if vim.g.option_set_count < 8 then vim.notify('option changed') end
+      end,
+    })
+    vim.notify('original')
+  ]])
+  wait_for_count(1)
+  expect.equality(child.lua_get("vim.g.option_set_count"), 0)
+  expect.equality(floats()[1].text, "original")
+  child.lua([[vim.o.eventignore = 'BufEnter']])
+  wait_for_count(2)
+  expect.equality(child.lua_get("vim.g.option_set_count"), 1)
+  expect.equality(child.lua_get("vim.o.eventignore"), "BufEnter")
+  expect.equality(floats()[1].text, "option changed")
+  expect.equality(child.lua_get([[#require('irodori.notify').history()]]), 2)
+end
+
+T["expiration does not fire WinClosed or BufWipeout"] = function()
+  child.lua([[
+    require('irodori').setup({notifications = {timeout = 10}})
+    vim.g.closed_count = 0
+    vim.g.wiped_count = 0
+    vim.api.nvim_create_autocmd('WinClosed', {
+      callback = function()
+        vim.g.closed_count = vim.g.closed_count + 1
+        if vim.g.closed_count < 8 then vim.notify('window closed') end
+      end,
+    })
+    vim.api.nvim_create_autocmd('BufWipeout', {
+      callback = function()
+        vim.g.wiped_count = vim.g.wiped_count + 1
+        if vim.g.wiped_count < 8 then vim.notify('buffer wiped') end
+      end,
+    })
+    vim.notify('original')
+  ]])
+  expect.equality(
+    child.lua_get([[vim.wait(2000, function()
+      return #require('irodori.notify').history() >= 1 and #vim.api.nvim_list_wins() == 1
+    end)]]),
+    true
+  )
+  expect.equality(child.lua_get("vim.g.closed_count"), 0)
+  expect.equality(child.lua_get("vim.g.wiped_count"), 0)
+  expect.equality(child.lua_get([[#require('irodori.notify').history()]]), 1)
+  child.lua([[vim.cmd.vsplit(); vim.cmd.close()]])
+  expect.equality(child.lua_get("vim.g.closed_count"), 1)
+  child.lua([[vim.api.nvim_buf_delete(vim.api.nvim_create_buf(false, true), {force = true})]])
+  expect.equality(child.lua_get("vim.g.wiped_count"), 1)
+  expect.equality(
+    child.lua_get([[vim.wait(2000, function()
+      return #require('irodori.notify').history() >= 3 and #vim.api.nvim_list_wins() == 1
+    end)]]),
+    true
+  )
+  expect.equality(child.lua_get("vim.g.closed_count"), 1)
+  expect.equality(child.lua_get("vim.g.wiped_count"), 1)
+  expect.equality(child.lua_get([[#require('irodori.notify').history()]]), 3)
+end
+
 T["formatter failures fall back to the original message"] = function()
   child.lua([[
     require('irodori').setup({notifications = {
