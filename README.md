@@ -459,14 +459,70 @@ Keep them fast and side-effect-free; Neovim evaluates them during redraw.
 previous option values where Irodori still owns them. Call `setup()` again to
 reconfigure. Existing window-local statusline and winbar overrides take precedence.
 
+## Notifications
+
+Enable optional native floating notifications for `vim.notify()`:
+
+![Floating notification stack](assets/showcase/notifications.png)
+
+```lua
+require("irodori").setup({
+  notifications = {
+    position = "top-right",
+    timeout = 4000,
+    max_width = 50,
+    max_height = 6,
+    max_visible = 4,
+    history_limit = 100,
+    border = "rounded",
+    icons = {
+      [vim.log.levels.INFO] = "",
+      [vim.log.levels.WARN] = "",
+      [vim.log.levels.ERROR] = "",
+    },
+  },
+})
+```
+
+Try the stack with:
+
+```lua
+vim.notify("Saved lua/app.lua", vim.log.levels.INFO, { title = "Editor" })
+vim.notify("2 unused variables", vim.log.levels.WARN, { title = "Diagnostics" })
+vim.notify("Tests failed\nCheck the output for details.", vim.log.levels.ERROR, { title = "Tests" })
+```
+
+`notifications = true` enables the defaults without requiring an icon font.
+The four corner positions are `top-left`, `top-right`, `bottom-left`, and
+`bottom-right`. Newest notifications appear closest to the chosen corner.
+Older notifications that no longer fit remain available in history; the
+visible stack is bounded by `max_visible`. Long messages wrap and are capped
+at `max_height` display lines.
+
+Use `highlights = { [vim.log.levels.ERROR] = "MyError" }` to customize the
+border and title colors, and `format = function(entry) return entry.message end`
+to customize the message body (return `nil` to suppress the toast).
+Entries include `message`, `level`, `title`, and `time` (Unix seconds).
+
+Standard `vim.notify("Saved", vim.log.levels.INFO, { title = "Editor" })`
+works from plugins and scheduled callbacks. A per-call `timeout` overrides
+the default; `0` keeps the toast until dismissed or displaced from the stack.
+`require("irodori.notify").history()` returns the session's bounded history,
+oldest first, and `require("irodori.notify").dismiss()` closes all toasts.
+Disabling or reconfiguring Irodori clears the stack and history and restores
+the previous `vim.notify` if Irodori still owns it. Native command messages
+and `:messages` are unaffected.
+
 ## Performance
 
 Static layouts compile directly to native option strings (including the default
 winbar and statuscolumn). Dynamic layouts use normal Neovim statusline evaluation;
 diagnostic counts and buffer names are cached and updated on relevant events.
-No timers or background workers are needed; VCS subprocesses run only on relevant events.
+No timers or background workers are needed for the native bars; notification
+timeouts run only for live toasts.
+VCS subprocesses run only on relevant events.
 
 ## Direction
 
 Keep the native UI fast and configurable first. Command-line presentation and
-notifications are planned as independent, optional surfaces.
+native message presentation are planned as independent, optional surfaces.
