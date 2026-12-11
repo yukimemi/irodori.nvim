@@ -131,4 +131,52 @@ T["fast-event notifications and display resizing keep windows within the editor"
   expect.equality(floats()[2].text, "first")
 end
 
+T["notification buffers do not fire BufNew"] = function()
+  child.lua([[
+    require('irodori').setup({notifications = {timeout = 0}})
+    vim.o.eventignore = 'BufEnter'
+    vim.g.buf_new_count = 0
+    vim.api.nvim_create_autocmd('BufNew', {
+      callback = function()
+        vim.g.buf_new_count = vim.g.buf_new_count + 1
+        if vim.g.buf_new_count < 8 then vim.notify('buffer created') end
+      end,
+    })
+    vim.notify('original')
+  ]])
+  wait_for_count(1)
+  expect.equality(child.lua_get("vim.g.buf_new_count"), 0)
+  expect.equality(child.lua_get("vim.o.eventignore"), "BufEnter")
+  expect.equality(floats()[1].text, "original")
+  child.lua([[vim.api.nvim_create_buf(true, false)]])
+  wait_for_count(2)
+  expect.equality(child.lua_get("vim.g.buf_new_count"), 1)
+  expect.equality(floats()[1].text, "buffer created")
+  expect.equality(child.lua_get([[#require('irodori.notify').history()]]), 2)
+end
+
+T["formatter failures fall back to the original message"] = function()
+  child.lua([[
+    require('irodori').setup({notifications = {
+      timeout = 0,
+      format = function(entry)
+        if entry.message == 'error' then error('formatter failed') end
+        return {}
+      end,
+    }})
+    vim.notify('error', vim.log.levels.ERROR, {title = 'Original title'})
+    vim.notify('invalid return')
+  ]])
+  wait_for_count(2)
+  expect.equality(floats()[1].text, "invalid return")
+  expect.equality(floats()[2].text, "error")
+  expect.equality(
+    child.lua_get([[vim.tbl_map(function(e) return e.message end, require('irodori.notify').history())]]),
+    { "error", "invalid return" }
+  )
+  local screen = child.get_screenshot()
+  local text = table.concat(vim.tbl_map(table.concat, screen.text), "\n")
+  expect.equality(text:find("Original title", 1, true) ~= nil, true)
+end
+
 return T

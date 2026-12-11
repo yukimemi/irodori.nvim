@@ -118,7 +118,10 @@ local function record(s, message, level, opts)
   if #history > s.config.history_limit then
     table.remove(history, 1)
   end
-  local text = s.config.format(vim.deepcopy(entry))
+  local ok, text = pcall(s.config.format, vim.deepcopy(entry))
+  if not ok or (text ~= nil and type(text) ~= "string") then
+    text = entry.message
+  end
   if text == nil then
     return
   end
@@ -130,7 +133,14 @@ local function record(s, message, level, opts)
     lines[i] = vim.fn.strtrans(line)
     width = math.max(width, vim.fn.strdisplaywidth(lines[i]))
   end
-  local buf = api.nvim_create_buf(false, true)
+  -- Creating a scratch buffer fires BufNew, even for an unlisted buffer.
+  local eventignore = vim.o.eventignore
+  vim.o.eventignore = "all"
+  local created, buf = pcall(api.nvim_create_buf, false, true)
+  vim.o.eventignore = eventignore
+  if not created then
+    error(buf)
+  end
   api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].bufhidden = "hide"
   vim.bo[buf].modifiable = false

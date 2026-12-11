@@ -502,6 +502,8 @@ at `max_height` display lines.
 Use `highlights = { [vim.log.levels.ERROR] = "MyError" }` to customize the
 border and title colors, and `format = function(entry) return entry.message end`
 to customize the message body (return `nil` to suppress the toast).
+If the formatter raises an error or returns a value other than a string or
+`nil`, the original message is displayed instead.
 Entries include `message`, `level`, `title`, and `time` (Unix seconds).
 
 Standard `vim.notify("Saved", vim.log.levels.INFO, { title = "Editor" })`
