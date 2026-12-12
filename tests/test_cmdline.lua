@@ -85,8 +85,10 @@ local function floats()
     for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
       local cfg = vim.api.nvim_win_get_config(win)
       if cfg.relative == 'editor' then
+        local buf = vim.api.nvim_win_get_buf(win)
         result[#result + 1] = {
-          text = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(win), 0, -1, false), '\n'),
+          buf = buf,
+          text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n'),
           cursor = vim.api.nvim_win_get_cursor(win), row = cfg.row, col = cfg.col,
           width = cfg.width, height = cfg.height,
         }
@@ -341,7 +343,7 @@ T["input prompts preserve line breaks and secret input stays masked"] = function
   expect.equality(child.lua_get("vim.g.answer"), "demo")
 end
 
-T["multiline commands render context and command-line window remains usable"] = function()
+T["multiline commands render context"] = function()
   child.lua([[require('irodori').setup({cmdline = true})]])
   child.api.nvim_input(":function! IrodoriPaletteTest()<CR>")
   child.api.nvim_input("return 42")
@@ -350,15 +352,26 @@ T["multiline commands render context and command-line window remains usable"] = 
   child.api.nvim_input("<CR>endfunction<CR>")
   closed()
   expect.equality(child.lua_get("vim.fn.IrodoriPaletteTest()"), 42)
-  child.api.nvim_input(":echo 5<C-F>")
+end
+
+T["command-line window closes a visible palette without disabling it"] = function()
+  child.lua([[require('irodori').setup({cmdline = true})]])
+  child.type_keys(":let g:palette_test = 42")
+  local float = prompt(":let g:palette_test = 42")
+  child.api.nvim_input("<C-F>")
   wait_for(function()
     return child.api.nvim_eval("getcmdwintype()") == ":"
   end)
   closed()
+  expect.equality(child.api.nvim_buf_is_valid(float.buf), false)
+  expect.equality(child.api.nvim_get_current_line(), "let g:palette_test = 42")
   child.api.nvim_input("<CR>")
   wait_for(function()
-    return child.api.nvim_eval("getcmdwintype()") == ""
+    return child.api.nvim_eval("getcmdwintype()") == "" and child.lua_get("vim.g.palette_test") == 42
   end)
+  child.type_keys(":echo 1")
+  prompt(":echo 1")
+  child.type_keys("<Esc>")
   closed()
 end
 

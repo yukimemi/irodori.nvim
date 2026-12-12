@@ -124,7 +124,8 @@ local function render(s)
   end
   if not s.buf or not api.nvim_buf_is_valid(s.buf) then
     s.buf = api.nvim_create_buf(false, true)
-    vim.bo[s.buf].bufhidden = "hide"
+    -- Closing the float is allowed in the command-line window; nvim_buf_delete() is not.
+    vim.bo[s.buf].bufhidden = "wipe"
     vim.bo[s.buf].undolevels = -1
   end
   local config = s.config
