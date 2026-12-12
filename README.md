@@ -22,19 +22,15 @@ Or in `config.toml`:
 ```toml
 [[plugins]]
 url = "https://github.com/yukimemi/irodori.nvim"
-setup = { main = "irodori", opts = {} }
+setup = {}
 ```
+
+rvpm detects the `irodori` module and calls `setup()` with the defaults. Don't call it again in a hook.
 
 Or with [lazy.nvim](https://github.com/folke/lazy.nvim):
 
 ```lua
 { "yukimemi/irodori.nvim", opts = {} }
-```
-
-With any other plugin manager, add the plugin and call:
-
-```lua
-require("irodori").setup()
 ```
 
 ## Showcase
