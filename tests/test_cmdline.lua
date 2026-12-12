@@ -416,6 +416,41 @@ T["completion integrations can follow the prompt and recover their previous anch
   expect.equality(child.lua_get("vim.g.ui_cmdline_pos"), { 24, 0 })
 end
 
+T["a locked completion anchor does not interrupt rendering and can be published after unlock"] = function()
+  child.lua([[
+    vim.g.ui_cmdline_pos = {24, 0}
+    vim.cmd('lockvar g:ui_cmdline_pos')
+    require('irodori').setup({cmdline = true})
+  ]])
+  child.type_keys(":echo 1")
+  prompt(":echo 1")
+  expect.equality(child.lua_get("vim.g.ui_cmdline_pos"), { 24, 0 })
+
+  child.cmd("unlockvar g:ui_cmdline_pos")
+  child.type_keys("<BS>", "2")
+  local float = prompt(":echo 2")
+  expect.equality(child.lua_get("vim.g.ui_cmdline_pos"), { float.row + 2, float.col + 2 })
+  child.type_keys("<Esc>")
+  closed()
+  expect.equality(child.lua_get("vim.g.ui_cmdline_pos"), { 24, 0 })
+end
+
+T["disabling closes the prompt and wipes its buffer even with a locked completion anchor"] = function()
+  child.lua([[require('irodori').setup({cmdline = true})]])
+  child.type_keys(":echo 1")
+  local float = prompt(":echo 1")
+  local anchor = { float.row + 2, float.col + 2 }
+  expect.equality(child.lua_get("vim.g.ui_cmdline_pos"), anchor)
+
+  child.cmd("lockvar g:ui_cmdline_pos")
+  child.lua([[require('irodori').disable()]])
+  closed()
+  expect.equality(child.api.nvim_buf_is_valid(float.buf), false)
+  expect.equality(child.lua_get("vim.g.ui_cmdline_pos"), anchor)
+  child.cmd("unlockvar g:ui_cmdline_pos")
+  child.type_keys("<Esc>")
+end
+
 T["native completion works and reconfiguration leaves no stale windows"] = function()
   child.lua([[
     vim.o.wildmode = 'full'

@@ -23,7 +23,12 @@ local defaults = {
 local function clear_completion_anchor(s)
   if s.completion_anchor then
     if vim.deep_equal(vim.g.ui_cmdline_pos, s.completion_anchor) then
-      vim.g.ui_cmdline_pos = s.previous_completion_anchor
+      -- A locked shared variable must not prevent the float from closing.
+      if s.previous_completion_anchor == nil then
+        pcall(api.nvim_del_var, "ui_cmdline_pos")
+      else
+        pcall(api.nvim_set_var, "ui_cmdline_pos", s.previous_completion_anchor)
+      end
     end
     s.completion_anchor, s.previous_completion_anchor = nil, nil
   end
@@ -39,13 +44,16 @@ local function publish_completion_anchor(s, line, col)
   -- to the 0-based position just before the start of the command text.
   local anchor_col = math.max(0, pos.col - 2)
   local previous = vim.g.ui_cmdline_pos
-  if not s.completion_anchor or not vim.deep_equal(previous, s.completion_anchor) then
-    s.previous_completion_anchor = previous
-  elseif s.completion_anchor[1] == pos.row and s.completion_anchor[2] == anchor_col then
-    return
+  if s.completion_anchor and vim.deep_equal(previous, s.completion_anchor) then
+    if s.completion_anchor[1] == pos.row and s.completion_anchor[2] == anchor_col then
+      return
+    end
+    previous = s.previous_completion_anchor
   end
-  s.completion_anchor = { pos.row, anchor_col }
-  vim.g.ui_cmdline_pos = s.completion_anchor
+  local anchor = { pos.row, anchor_col }
+  if pcall(api.nvim_set_var, "ui_cmdline_pos", anchor) then
+    s.completion_anchor, s.previous_completion_anchor = anchor, previous
+  end
 end
 
 local function dispose(s)
