@@ -254,6 +254,13 @@ local locked_prompt_invocations = {
       child.lua_notify([[vim.cmd('noautocmd normal Q')]])
     end,
   },
+  {
+    "ignored CmdlineLeave",
+    function()
+      child.lua([[vim.o.eventignore = 'CmdlineLeave']])
+      ui_request("nvim_input", { "Q" })
+    end,
+  },
 }
 
 for _, invocation in ipairs(locked_prompt_invocations) do
@@ -286,6 +293,33 @@ for _, invocation in ipairs(locked_prompt_invocations) do
     child.type_keys("<Esc>")
     closed()
   end
+end
+
+T["a nested locked prompt is visible and restores the outer palette without lifecycle events"] = function()
+  child.lua([[
+    require('irodori').setup({cmdline = true})
+    vim.o.eventignore = 'CmdlineEnter,CmdlineLeave'
+    vim.keymap.set('c', '<F5>', function()
+      return vim.fn.input('Nested: ')
+    end, {expr = true})
+  ]])
+  child.type_keys(":let g:answer = ")
+  prompt("let g:answer = ")
+  ui_request("nvim_input", { "<F5>" })
+  local shown = vim.wait(2000, function()
+    return table.concat(command_row):find("Nested: ", 1, true) ~= nil
+  end, 15)
+  ui_request("nvim_input", { "123" })
+  local typed = vim.wait(2000, function()
+    return table.concat(command_row):find("Nested: 123", 1, true) ~= nil
+  end, 15)
+  ui_request("nvim_input", { "<CR>" })
+  expect.equality(shown, true)
+  expect.equality(typed, true)
+  prompt("let g:answer = 123")
+  child.type_keys("<CR>")
+  closed()
+  expect.equality(child.lua_get("vim.g.answer"), 123)
 end
 
 T["input prompts preserve line breaks and secret input stays masked"] = function()

@@ -573,7 +573,8 @@ needed by default.
 | `highlights` | Optional prompt, title, and border highlight groups per command-line type |
 | `normal_hl` | `NormalFloat`, the highlight group for the input area |
 
-The window is non-focusable; commands, mappings, history, incremental search,
+The window is non-focusable and edited from the keyboard; clicking it does not
+move the command-line cursor. Commands, mappings, history, incremental search,
 completion, and `input()` remain native. The command-line presentation uses
 Neovim's experimental `ext_cmdline` UI extension. Do not enable it alongside
 another plugin that replaces the command line. GUIs that already request
@@ -581,7 +582,7 @@ external command-line presentation at setup are left alone.
 
 Input prompts opened while Neovim locks editing (for example, from an
 expression mapping) use the native command line until the prompt closes,
-even when invoked with `:noautocmd`.
+even when invoked with `:noautocmd` or with command-line events ignored.
 
 Disabling Irodori or setting `cmdline = false` on a subsequent `setup()`
 restores the native command line.
@@ -591,9 +592,10 @@ restores the native command line.
 Static layouts compile directly to native option strings (including the default
 winbar and statuscolumn). Dynamic layouts use normal Neovim statusline evaluation;
 diagnostic counts and buffer names are cached and updated on relevant events.
-No timers or background workers are needed for the native bars; notification
+No timers or background workers are needed for the native bars. Notification
 timeouts run only for live toasts. The floating command line redraws on UI
-events rather than polling. VCS subprocesses run only on relevant events.
+events and checks for locked prompts only during command-line input or recovery.
+VCS subprocesses run only on relevant events.
 
 ## Direction
 
