@@ -84,6 +84,41 @@ T["stack, custom formatting, icons, bounded history and dismissal"] = function()
   expect.equality(child.lua_get([[#require('irodori.notify').history()]]), 3)
 end
 
+T["the history command shows full messages after dismissal"] = function()
+  child.lua([[
+    require('irodori').setup({notifications = {timeout = 0, max_height = 1, history_limit = 2}})
+    vim.notify('discarded')
+    vim.notify('older')
+    vim.notify('first line\n日本語', vim.log.levels.ERROR, {title = 'Newest'})
+  ]])
+  wait_for_count(3)
+  child.lua([[require('irodori.notify').dismiss()]])
+  child.cmd("IrodoriNotifications")
+  local screen = child.get_screenshot()
+  local text = table.concat(vim.tbl_map(table.concat, screen.text), "\n")
+  local newest = assert(text:find("Newest", 1, true))
+  local older = assert(text:find("older", 1, true))
+  expect.equality(newest < older, true)
+  expect.equality(text:find("discarded", 1, true), nil)
+  expect.equality(child.lua_get("vim.api.nvim_buf_get_lines(0, 1, 3, false)"), { "first line", "日本語" })
+  expect.equality(child.lua_get("vim.bo.modifiable"), false)
+  child.type_keys("q")
+  expect.equality(child.lua_get("#vim.api.nvim_tabpage_list_wins(0)"), 1)
+end
+
+T["the history command is available only while notifications are enabled"] = function()
+  child.lua([[require('irodori').setup()]])
+  expect.equality(child.lua_get("vim.fn.exists(':IrodoriNotifications')"), 0)
+  child.lua([[require('irodori').setup({notifications = true}); vim.notify('old session')]])
+  wait_for_count(1)
+  child.lua([[require('irodori').setup({notifications = true})]])
+  child.cmd("IrodoriNotifications")
+  expect.equality(child.lua_get("vim.api.nvim_get_current_line()"), "No notifications in this session.")
+  child.type_keys("q")
+  child.lua([[require('irodori').disable()]])
+  expect.equality(child.lua_get("vim.fn.exists(':IrodoriNotifications')"), 0)
+end
+
 T["timeouts, wrapped text, corner positioning and tab switch"] = function()
   child.lua([[
     require('irodori').setup({notifications = {position = 'bottom-left', timeout = 0, max_width = 12, max_height = 3}})

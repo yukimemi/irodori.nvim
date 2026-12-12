@@ -10,6 +10,8 @@ local levels = {
   [vim.log.levels.ERROR] = { name = "ERROR", hl = "DiagnosticError" },
 }
 
+local history_command = "IrodoriNotifications"
+
 local defaults = {
   position = "top-right",
   timeout = 4000,
@@ -126,6 +128,27 @@ local create_buffer = without_autocmds(function(lines)
   return buf
 end)
 
+local show_history = without_autocmds(function()
+  local history = state.history
+  local lines = {}
+  for i = #history, 1, -1 do
+    local entry = history[i]
+    if i < #history then
+      lines[#lines + 1] = ""
+    end
+    lines[#lines + 1] = os.date("%Y-%m-%d %H:%M:%S", entry.time) .. "  " .. vim.fn.strtrans(entry.title)
+    vim.list_extend(lines, vim.split(entry.message, "\n", { plain = true }))
+  end
+  if #lines == 0 then
+    lines[1] = "No notifications in this session."
+  end
+
+  local buf = create_buffer(lines)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.keymap.set("n", "q", vim.cmd.close, { buffer = buf, desc = "Close notification history" })
+  api.nvim_open_win(buf, true, { split = "below", win = -1, noautocmd = true })
+end)
+
 local function record(s, message, level, opts)
   local info = levels[level] or levels[vim.log.levels.INFO]
   local entry = { message = tostring(message), level = level, title = opts.title or info.name, time = os.time() }
@@ -192,6 +215,7 @@ function M.stop()
   local s = state
   M.dismiss()
   state = nil
+  api.nvim_del_user_command(history_command)
   if vim.notify == s.notify then
     vim.notify = s.previous
   end
@@ -209,6 +233,7 @@ function M.start(group, opts)
   end
   assert(config.history_limit >= 0 and config.history_limit % 1 == 0, "invalid notification history_limit")
   assert(config.timeout >= 0 and config.timeout % 1 == 0, "invalid notification timeout")
+  api.nvim_create_user_command(history_command, show_history, { desc = "Show Irodori notification history" })
   local s = { config = config, previous = vim.notify, history = {}, visible = {} }
   state = s
   s.notify = function(message, level, opts_)
