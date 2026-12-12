@@ -10,6 +10,10 @@ local levels = {
   [vim.log.levels.ERROR] = { name = "ERROR", hl = "DiagnosticError" },
 }
 
+local history_command = "IrodoriNotifications"
+local history_command_has_callback = vim.fn.has("nvim-0.12") == 1
+local history_command_serial = 0
+
 local defaults = {
   position = "top-right",
   timeout = 4000,
@@ -126,6 +130,27 @@ local create_buffer = without_autocmds(function(lines)
   return buf
 end)
 
+local show_history = without_autocmds(function()
+  local history = state.history
+  local lines = {}
+  for i = #history, 1, -1 do
+    local entry = history[i]
+    if i < #history then
+      lines[#lines + 1] = ""
+    end
+    lines[#lines + 1] = os.date("%Y-%m-%d %H:%M:%S", entry.time) .. "  " .. vim.fn.strtrans(entry.title)
+    vim.list_extend(lines, vim.split(entry.message, "\n", { plain = true }))
+  end
+  if #lines == 0 then
+    lines[1] = "No notifications in this session."
+  end
+
+  local buf = create_buffer(lines)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.keymap.set("n", "q", vim.cmd.close, { buffer = buf, desc = "Close notification history" })
+  api.nvim_open_win(buf, true, { split = "below", win = -1, noautocmd = true })
+end)
+
 local function record(s, message, level, opts)
   local info = levels[level] or levels[vim.log.levels.INFO]
   local entry = { message = tostring(message), level = level, title = opts.title or info.name, time = os.time() }
@@ -192,6 +217,12 @@ function M.stop()
   local s = state
   M.dismiss()
   state = nil
+  if s.history_command_owner then
+    local command = api.nvim_get_commands({})[history_command]
+    if command and (command.callback or command.definition) == s.history_command_owner then
+      api.nvim_del_user_command(history_command)
+    end
+  end
   if vim.notify == s.notify then
     vim.notify = s.previous
   end
@@ -210,6 +241,16 @@ function M.start(group, opts)
   assert(config.history_limit >= 0 and config.history_limit % 1 == 0, "invalid notification history_limit")
   assert(config.timeout >= 0 and config.timeout % 1 == 0, "invalid notification timeout")
   local s = { config = config, previous = vim.notify, history = {}, visible = {} }
+  if not api.nvim_get_commands({})[history_command] then
+    local desc = "Show Irodori notification history"
+    if not history_command_has_callback then
+      -- Neovim 0.11 exposes the Lua command's description as its definition, but not its callback.
+      history_command_serial = history_command_serial + 1
+      desc = ("%s (registration %d)"):format(desc, history_command_serial)
+    end
+    api.nvim_create_user_command(history_command, show_history, { desc = desc, force = false })
+    s.history_command_owner = history_command_has_callback and show_history or desc
+  end
   state = s
   s.notify = function(message, level, opts_)
     level = level or vim.log.levels.INFO
