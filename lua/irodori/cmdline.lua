@@ -20,7 +20,36 @@ local defaults = {
   normal_hl = "NormalFloat",
 }
 
+local function clear_completion_anchor(s)
+  if s.completion_anchor then
+    if vim.deep_equal(vim.g.ui_cmdline_pos, s.completion_anchor) then
+      vim.g.ui_cmdline_pos = s.previous_completion_anchor
+    end
+    s.completion_anchor, s.previous_completion_anchor = nil, nil
+  end
+end
+
+local function publish_completion_anchor(s, line, col)
+  local pos = fn.screenpos(s.win, line, col)
+  if pos.row == 0 then
+    clear_completion_anchor(s)
+    return
+  end
+  -- Consumers use a 1-based screen row and add the 1-based match column
+  -- to the 0-based position just before the start of the command text.
+  local anchor_col = math.max(0, pos.col - 2)
+  local previous = vim.g.ui_cmdline_pos
+  if not s.completion_anchor or not vim.deep_equal(previous, s.completion_anchor) then
+    s.previous_completion_anchor = previous
+  elseif s.completion_anchor[1] == pos.row and s.completion_anchor[2] == anchor_col then
+    return
+  end
+  s.completion_anchor = { pos.row, anchor_col }
+  vim.g.ui_cmdline_pos = s.completion_anchor
+end
+
 local function dispose(s)
+  clear_completion_anchor(s)
   if s.win and api.nvim_win_is_valid(s.win) then
     api.nvim_win_close(s.win, true)
   end
@@ -172,6 +201,7 @@ local function render(s)
   local height = api.nvim_win_text_height(s.win, {}).all
   configure(s, geometry(config, height, title), hl)
   api.nvim_win_set_cursor(s.win, cursor)
+  publish_completion_anchor(s, #lines, prompt_end + 1)
   api.nvim__redraw({ win = s.win, cursor = true, flush = true })
 end
 
@@ -323,6 +353,7 @@ function M.start(group, opts)
     end)
   end
   local function use_native()
+    clear_completion_anchor(s)
     s.native_level = true
     -- A detached UI will not receive hide events for these levels.
     s.levels, s.block = {}, {}
