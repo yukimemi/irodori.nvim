@@ -180,6 +180,7 @@ function M.stop()
   end
   local s = state
   state = nil
+  s.before_wait:close()
   vim.ui_detach(ns)
   vim._with({ noautocmd = true }, function()
     dispose(s)
@@ -207,6 +208,11 @@ local function render_now(s)
   end
 end
 
+local function editing_locked()
+  -- Setting the current window to itself is a no-op unless textlock rejects it.
+  return not pcall(api.nvim_set_current_win, 0)
+end
+
 local function schedule(s)
   if s.pending then
     return
@@ -214,7 +220,11 @@ local function schedule(s)
   s.pending = true
   vim.schedule(function()
     s.pending = false
-    render_now(s)
+    -- Older Neovim versions can emit UI events even under textlock.
+    -- Let the before-wait check switch such prompts to native rendering.
+    if not s.native_level and not (fn.getcmdtype() == "@" and editing_locked()) then
+      render_now(s)
+    end
   end)
 end
 
@@ -277,13 +287,16 @@ function M.start(group, opts)
       return
     end
   end
-  local s = { config = config, levels = {}, block = {} }
+  local s = { config = config, levels = {}, block = {}, before_wait = assert(vim.uv.new_prepare()) }
   state = s
   local function attach()
     vim.ui_attach(ns, { ext_cmdline = true }, function(event, ...)
       local handler = handlers[event]
       if state == s and handler then
         handler(s, ...)
+        if event == "cmdline_hide" then
+          s.checked_cmdline = false
+        end
         local entry = current(s)
         -- Neovim flushes the command line before drawing the substitution preview.
         -- A delayed redraw cannot update the float while the preview is active.
@@ -304,43 +317,73 @@ function M.start(group, opts)
       end
     end)
   end
+  local function use_native(level)
+    s.native_level = level
+    if s.win and api.nvim_win_is_valid(s.win) then
+      api.nvim_win_set_config(s.win, { hide = true })
+      s.window_config = nil
+    end
+    vim.ui_detach(ns)
+  end
+  local function restore_float()
+    s.native_level = nil
+    attach()
+    render_now(s)
+  end
+
   attach()
   api.nvim_create_autocmd("CmdlineEnter", {
     group = group,
-    pattern = "@",
     callback = function()
-      if state ~= s or s.native_level then
+      if state ~= s then
         return
       end
-      -- Expression mappings hold textlock. Neovim may suppress cmdline_show
-      -- entirely under that lock, so keep native presentation for this prompt.
-      -- Setting the current window to itself is a no-op unless textlock rejects it.
-      if pcall(api.nvim_set_current_win, 0) then
-        return
+      s.checked_cmdline = true
+      if s.native_level == "untracked" and not editing_locked() then
+        restore_float()
+      elseif not s.native_level and vim.v.event.cmdtype == "@" and editing_locked() then
+        use_native(vim.v.event.cmdlevel)
       end
-      s.native_level = vim.v.event.cmdlevel
-      if s.win and api.nvim_win_is_valid(s.win) then
-        api.nvim_win_set_config(s.win, { hide = true })
-        s.window_config = nil
-      end
-      vim.ui_detach(ns)
     end,
   })
   api.nvim_create_autocmd("CmdlineLeave", {
     group = group,
     pattern = "@",
     callback = function()
-      if state == s and s.native_level == vim.v.event.cmdlevel then
+      local level = vim.v.event.cmdlevel
+      if state == s and s.native_level == level then
         vim.schedule(function()
-          if state == s and s.native_level then
-            s.native_level = nil
-            attach()
-            render_now(s)
+          if state == s and s.native_level == level then
+            restore_float()
           end
         end)
       end
     end,
   })
+  -- :noautocmd suppresses both prompt lifecycle events. Check when the event
+  -- loop is about to wait rather than polling on a timer or waiting for a key.
+  s.before_wait:start(function()
+    local in_cmdline = api.nvim_get_mode().mode == "c"
+    if in_cmdline and not s.checked_cmdline and not s.native_level then
+      s.checked_cmdline = true
+      vim.schedule(function()
+        if state == s and not s.native_level and fn.getcmdtype() == "@" and editing_locked() then
+          -- A detached UI does not receive the prompt's eventual hide event.
+          s.levels = {}
+          use_native("untracked")
+        end
+      end)
+    elseif not in_cmdline then
+      s.checked_cmdline = false
+      if s.native_level == "untracked" then
+        vim.schedule(function()
+          if state == s and s.native_level == "untracked" and fn.getcmdtype() == "" then
+            restore_float()
+          end
+        end)
+      end
+    end
+  end)
   api.nvim_create_autocmd({ "VimResized", "TabEnter" }, {
     group = group,
     callback = function()

@@ -580,7 +580,8 @@ another plugin that replaces the command line. GUIs that already request
 external command-line presentation at setup are left alone.
 
 Input prompts opened while Neovim locks editing (for example, from an
-expression mapping) use the native command line until the prompt closes.
+expression mapping) use the native command line until the prompt closes,
+even when invoked with `:noautocmd`.
 
 Disabling Irodori or setting `cmdline = false` on a subsequent `setup()`
 restores the native command line.

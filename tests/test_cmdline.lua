@@ -233,32 +233,59 @@ for _, mode in ipairs({ "split", "nosplit" }) do
   end
 end
 
-T["expression mappings display the native input prompt before submission"] = function()
-  child.lua([[
-    require('irodori').setup({cmdline = true})
-    vim.keymap.set('n', 'Q', function()
-      vim.g.answer = vim.fn.input('Input: ')
-      return ''
-    end, {expr = true})
-  ]])
-  ui_request("nvim_input", { "Q" })
-  local shown = vim.wait(2000, function()
-    return table.concat(command_row):find("Input: ", 1, true) ~= nil
-  end, 15)
-  ui_request("nvim_input", { "hello" })
-  local typed = vim.wait(2000, function()
-    return table.concat(command_row):find("Input: hello", 1, true) ~= nil
-  end, 15)
-  ui_request("nvim_input", { "<CR>" })
-  expect.equality(shown, true)
-  expect.equality(typed, true)
-  wait_for(function()
-    return child.lua_get("vim.g.answer") == "hello"
-  end)
-  child.type_keys(":echo 1")
-  prompt(":echo 1")
-  child.type_keys("<Esc>")
-  closed()
+local locked_prompt_invocations = {
+  {
+    "mapping",
+    function()
+      ui_request("nvim_input", { "Q" })
+    end,
+  },
+  {
+    "typed :noautocmd",
+    function()
+      child.type_keys(":noautocmd normal Q")
+      prompt(":noautocmd normal Q")
+      ui_request("nvim_input", { "<CR>" })
+    end,
+  },
+  {
+    "scripted :noautocmd",
+    function()
+      child.lua_notify([[vim.cmd('noautocmd normal Q')]])
+    end,
+  },
+}
+
+for _, invocation in ipairs(locked_prompt_invocations) do
+  local name, open_prompt = unpack(invocation)
+  T["expression mappings display the native input prompt before submission: " .. name] = function()
+    child.lua([[
+      require('irodori').setup({cmdline = true})
+      vim.keymap.set('n', 'Q', function()
+        vim.g.answer = vim.fn.input('Input: ')
+        return ''
+      end, {expr = true})
+    ]])
+    open_prompt()
+    local shown = vim.wait(2000, function()
+      return table.concat(command_row):find("Input: ", 1, true) ~= nil
+    end, 15)
+    ui_request("nvim_input", { "hello" })
+    local typed = vim.wait(2000, function()
+      return table.concat(command_row):find("Input: hello", 1, true) ~= nil
+    end, 15)
+    ui_request("nvim_input", { "<CR>" })
+    expect.equality(shown, true)
+    expect.equality(typed, true)
+    wait_for(function()
+      return not child.is_blocked() and child.lua_get("vim.g.answer") == "hello"
+    end)
+    closed()
+    child.type_keys(":echo 1")
+    prompt(":echo 1")
+    child.type_keys("<Esc>")
+    closed()
+  end
 end
 
 T["input prompts preserve line breaks and secret input stays masked"] = function()
