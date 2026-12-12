@@ -39,13 +39,14 @@ require("irodori").setup()
 
 ## Showcase
 
-Pick one layout below and paste its Lua block into your Neovim configuration after
-irodori is on the runtime path. No extra plugins are required; the Powerline
-and floating command-line examples use a [Nerd Font](https://www.nerdfonts.com/).
+Pick an example below and paste its Lua configuration into your Neovim config
+after irodori is on the runtime path. To combine examples, merge their options
+into a single `setup()` call. The Powerline, command-line, and notification
+examples use a [Nerd Font](https://www.nerdfonts.com/) for their icons.
 
-All screenshots use the same two splits, an ordinary Git repository, sample
-diagnostics, and Neovim's built-in `default` colorscheme. To match the colors and
-editor options in the screenshots, use this before the layout of your choice:
+The screenshots use Neovim's built-in `default` colorscheme. The layout
+examples use two splits with sample diagnostics. To match the colors and editor
+options, apply these shared settings before the example configuration:
 
 <details>
 <summary>Shared editor settings</summary>
@@ -414,6 +415,45 @@ Type `:`, `/`, or `?` to open the corresponding prompt. The screenshots show
 
 </details>
 
+### Floating notifications
+
+Color-coded `vim.notify()` toasts stack in the top-right corner. See
+[Notifications](#notifications) for options, history, and dismissal.
+
+![Floating notification stack](assets/showcase/notifications.png)
+
+<details>
+<summary>Lua configuration and demo</summary>
+
+```lua
+require("irodori").setup({
+  notifications = {
+    position = "top-right",
+    timeout = 4000,
+    max_width = 50,
+    max_height = 6,
+    max_visible = 4,
+    history_limit = 100,
+    border = "rounded",
+    icons = {
+      [vim.log.levels.INFO] = "",
+      [vim.log.levels.WARN] = "",
+      [vim.log.levels.ERROR] = "",
+    },
+  },
+})
+```
+
+Run these calls together after setup to reproduce the stack:
+
+```lua
+vim.notify("Saved lua/app.lua", vim.log.levels.INFO, { title = "Editor" })
+vim.notify("2 unused variables", vim.log.levels.WARN, { title = "Diagnostics" })
+vim.notify("Tests failed\nCheck the output for details.", vim.log.levels.ERROR, { title = "Tests" })
+```
+
+</details>
+
 ## Defaults
 
 | Surface | Default |
@@ -502,38 +542,10 @@ reconfigure. Existing window-local statusline and winbar overrides take preceden
 
 ## Notifications
 
-Enable optional native floating notifications for `vim.notify()`:
+`notifications = true` enables floating `vim.notify()` toasts without requiring
+an icon font. See the [showcase](#floating-notifications) for the illustrated
+configuration and demo.
 
-![Floating notification stack](assets/showcase/notifications.png)
-
-```lua
-require("irodori").setup({
-  notifications = {
-    position = "top-right",
-    timeout = 4000,
-    max_width = 50,
-    max_height = 6,
-    max_visible = 4,
-    history_limit = 100,
-    border = "rounded",
-    icons = {
-      [vim.log.levels.INFO] = "",
-      [vim.log.levels.WARN] = "",
-      [vim.log.levels.ERROR] = "",
-    },
-  },
-})
-```
-
-Try the stack with:
-
-```lua
-vim.notify("Saved lua/app.lua", vim.log.levels.INFO, { title = "Editor" })
-vim.notify("2 unused variables", vim.log.levels.WARN, { title = "Diagnostics" })
-vim.notify("Tests failed\nCheck the output for details.", vim.log.levels.ERROR, { title = "Tests" })
-```
-
-`notifications = true` enables the defaults without requiring an icon font.
 The four corner positions are `top-left`, `top-right`, `bottom-left`, and
 `bottom-right`. Newest notifications appear closest to the chosen corner.
 Older notifications that no longer fit remain available in history; the
@@ -558,9 +570,8 @@ and `:messages` are unaffected.
 
 ## Command line
 
-Set `cmdline = true` to enable the floating command line with the defaults,
-or use the configuration above for a colored palette. No icon font is
-needed by default.
+Set `cmdline = true` to enable the floating command line without an icon font.
+See the [showcase](#floating-command-line) for a colored palette configuration.
 
 | Option | Default / meaning |
 | --- | --- |
