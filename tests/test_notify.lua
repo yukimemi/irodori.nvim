@@ -151,6 +151,21 @@ T["an existing global history command survives enabling and disabling notificati
   expect.equality(child.lua_get("vim.g.command_calls"), 2)
 end
 
+T["a replacement history command survives disabling notifications"] = function()
+  child.lua([[
+    vim.g.command_calls = 0
+    require('irodori').setup({notifications = true})
+    vim.api.nvim_create_user_command('IrodoriNotifications', function()
+      vim.g.command_calls = vim.g.command_calls + 1
+    end, {desc = 'Show Irodori notification history'})
+  ]])
+  child.cmd("IrodoriNotifications")
+  expect.equality(child.lua_get("vim.g.command_calls"), 1)
+  child.lua([[require('irodori').disable()]])
+  child.cmd("IrodoriNotifications")
+  expect.equality(child.lua_get("vim.g.command_calls"), 2)
+end
+
 T["timeouts, wrapped text, corner positioning and tab switch"] = function()
   child.lua([[
     require('irodori').setup({notifications = {position = 'bottom-left', timeout = 0, max_width = 12, max_height = 3}})
