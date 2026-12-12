@@ -215,7 +215,9 @@ function M.stop()
   local s = state
   M.dismiss()
   state = nil
-  api.nvim_del_user_command(history_command)
+  if s.registered_history_command and api.nvim_get_commands({})[history_command] then
+    api.nvim_del_user_command(history_command)
+  end
   if vim.notify == s.notify then
     vim.notify = s.previous
   end
@@ -233,8 +235,15 @@ function M.start(group, opts)
   end
   assert(config.history_limit >= 0 and config.history_limit % 1 == 0, "invalid notification history_limit")
   assert(config.timeout >= 0 and config.timeout % 1 == 0, "invalid notification timeout")
-  api.nvim_create_user_command(history_command, show_history, { desc = "Show Irodori notification history" })
   local s = { config = config, previous = vim.notify, history = {}, visible = {} }
+  if not api.nvim_get_commands({})[history_command] then
+    api.nvim_create_user_command(
+      history_command,
+      show_history,
+      { desc = "Show Irodori notification history", force = false }
+    )
+    s.registered_history_command = true
+  end
   state = s
   s.notify = function(message, level, opts_)
     level = level or vim.log.levels.INFO

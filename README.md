@@ -564,6 +564,7 @@ works from plugins and scheduled callbacks. A per-call `timeout` overrides
 the default; `0` keeps the toast until dismissed or displaced from the stack.
 With notifications enabled, `:IrodoriNotifications` opens a scrollable split
 with the current session's history, newest first. Press `q` to close it.
+If a global command with that name already exists, Irodori leaves it in place.
 `require("irodori.notify").history()` returns the session's bounded history,
 oldest first, and `require("irodori.notify").dismiss()` closes all toasts.
 Disabling or reconfiguring Irodori clears the stack and history and restores

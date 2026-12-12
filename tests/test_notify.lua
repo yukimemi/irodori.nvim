@@ -119,6 +119,38 @@ T["the history command is available only while notifications are enabled"] = fun
   expect.equality(child.lua_get("vim.fn.exists(':IrodoriNotifications')"), 0)
 end
 
+T["disabling restores the editor after the history command is deleted"] = function()
+  child.lua([[
+    vim.go.statusline = 'previous statusline'
+    vim.notify = function(message) vim.g.previous_message = message end
+    require('irodori').setup({notifications = {timeout = 0}})
+    vim.notify('toast')
+  ]])
+  wait_for_count(1)
+  child.cmd("delcommand IrodoriNotifications")
+  child.lua([[require('irodori').disable(); vim.notify('restored handler')]])
+  expect.equality(floats(), {})
+  expect.equality(child.lua_get("vim.g.previous_message"), "restored handler")
+  expect.equality(child.lua_get("vim.go.statusline"), "previous statusline")
+end
+
+T["an existing global history command survives enabling and disabling notifications"] = function()
+  child.lua([[
+    vim.g.command_calls = 0
+    vim.api.nvim_create_user_command('IrodoriNotifications', function()
+      vim.g.command_calls = vim.g.command_calls + 1
+    end, {})
+    require('irodori').setup({notifications = {timeout = 0}})
+    vim.notify('toast')
+  ]])
+  wait_for_count(1)
+  child.cmd("IrodoriNotifications")
+  expect.equality(child.lua_get("vim.g.command_calls"), 1)
+  child.lua([[require('irodori').disable()]])
+  child.cmd("IrodoriNotifications")
+  expect.equality(child.lua_get("vim.g.command_calls"), 2)
+end
+
 T["timeouts, wrapped text, corner positioning and tab switch"] = function()
   child.lua([[
     require('irodori').setup({notifications = {position = 'bottom-left', timeout = 0, max_width = 12, max_height = 3}})
