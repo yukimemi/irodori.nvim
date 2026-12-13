@@ -117,28 +117,38 @@ local function apply_aliased(name, spec, normal)
 end
 
 local function apply_custom(highlights)
-  local deferred, normal_name
+  local deferred
   for name, spec in pairs(highlights) do
     if has_alias(spec) then
       deferred = deferred or {}
-      deferred[name] = spec
-      if name:lower() == "normal" then
-        normal_name = name
-      end
+      deferred[name:lower()] = name
     else
       api.nvim_set_hl(0, name, spec)
     end
   end
-  if deferred then
-    if normal_name then
-      apply_aliased(normal_name, deferred[normal_name], api.nvim_get_hl(0, { name = "Normal", link = false }))
-      deferred[normal_name] = nil
+  if not deferred then
+    return
+  end
+
+  -- Apply overrides on Normal's link chain before reading colors for dependents.
+  local name, seen = "Normal", {}
+  while name do
+    local key = name:lower()
+    if seen[key] then
+      break
     end
-    if next(deferred) then
-      local normal = api.nvim_get_hl(0, { name = "Normal", link = false })
-      for name, spec in pairs(deferred) do
-        apply_aliased(name, spec, normal)
-      end
+    seen[key] = true
+    local override = deferred[key]
+    if override then
+      apply_aliased(override, highlights[override], api.nvim_get_hl(0, { name = "Normal", link = false }))
+      deferred[key] = nil
+    end
+    name = api.nvim_get_hl(0, { name = name, create = false }).link
+  end
+  if next(deferred) then
+    local normal = api.nvim_get_hl(0, { name = "Normal", link = false })
+    for _, override in pairs(deferred) do
+      apply_aliased(override, highlights[override], normal)
     end
   end
 end

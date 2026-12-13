@@ -309,6 +309,32 @@ T["aliases see the configured target of a Normal link"] = function()
   expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x654321)
 end
 
+T["aliases see updated colors when Normal's link target also uses an alias"] = function()
+  local function file_colors()
+    return child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' })]])
+  end
+
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'ThemeNormal', { fg = 0xabcdef, bg = 0x333333 })
+    vim.api.nvim_set_hl(0, 'Normal', { link = 'ThemeNormal' })
+    require('irodori').setup({
+      highlights = {
+        themenormal = { fg = 'fg', bg = 0x654321 },
+        MyFile = { fg = 'fg', bg = 'bg' },
+      },
+    })
+  ]])
+  expect.equality(file_colors(), { fg = 0xabcdef, bg = 0x654321 })
+
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'ThemeNormal', { fg = 0x123456, bg = 0x444444 })
+    vim.api.nvim_set_hl(0, 'ThemeNormalLink', { link = 'ThemeNormal' })
+    vim.api.nvim_set_hl(0, 'Normal', { link = 'ThemeNormalLink' })
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  expect.equality(file_colors(), { fg = 0x123456, bg = 0x654321 })
+end
+
 T["plain filename and position components remain unstyled in custom layouts"] = function()
   child.lua([[
     vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})
