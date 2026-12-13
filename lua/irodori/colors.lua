@@ -95,12 +95,10 @@ local function apply_custom(highlights)
     for key, value in pairs(spec) do
       if gui_colors[key] and (value == "fg" or value == "bg") then
         normal = normal or api.nvim_get_hl(0, { name = "Normal", link = false })
-        if not normal[value] then
-          if resolved == spec then
-            resolved = vim.tbl_extend("force", spec, {})
-          end
-          resolved[key] = "NONE"
+        if resolved == spec then
+          resolved = vim.tbl_extend("force", spec, {})
         end
+        resolved[key] = normal[value] or "NONE"
       end
     end
     api.nvim_set_hl(0, name, resolved)
