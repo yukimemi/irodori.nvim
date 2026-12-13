@@ -225,6 +225,116 @@ T["palette refreshes on colorscheme changes and stops refreshing when disabled"]
   expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, {name = 'IrodoriModeNormal'}).bg]]), fallback)
 end
 
+T["registered highlights override defaults and follow setup lifecycle"] = function()
+  local function background(name)
+    return child.lua_get("vim.api.nvim_get_hl(0, {name = ...}).bg", { name })
+  end
+
+  child.lua([[
+    require('irodori').setup({
+      highlights = { MyFile = { bg = 0x2a3044 }, IrodoriModeNormal = { bg = 0x123456 } },
+      statusline = { left = { 'mode', { text = 'file', hl = 'MyFile' }, { text = 'ref', hl = 'Comment' } } },
+    })
+  ]])
+  expect.equality(status_group("MyFile"), true)
+  expect.equality(background("MyFile"), 0x2a3044)
+  expect.equality(background("IrodoriModeNormal"), 0x123456)
+  child.lua([[
+    vim.cmd.highlight('clear MyFile')
+    vim.api.nvim_set_hl(0, 'Comment', { bg = 0x654321 })
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(background("MyFile"), 0x2a3044)
+  expect.equality(background("IrodoriModeNormal"), 0x123456)
+  expect.equality(background("Comment") == 0x654321, false)
+
+  child.lua([[
+    require('irodori').setup({ highlights = { MyFile = { bg = 0x345678 } } })
+    vim.cmd.highlight('clear MyFile')
+    vim.cmd.colorscheme('default')
+  ]])
+  expect.equality(background("MyFile"), 0x345678)
+  child.lua([[
+    require('irodori').disable()
+    vim.cmd.highlight('clear MyFile')
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(background("MyFile"), vim.NIL)
+end
+
+T["custom Normal color aliases follow transparent and linked colorschemes"] = function()
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff, bg = 0x191b29 })
+    require('irodori').setup({ highlights = { MyFile = { fg = 'FG', bg = 'bG', bold = true } } })
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff })
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  local transparent = child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' })]])
+  expect.equality(transparent.fg, 0xffffff)
+  expect.equality(transparent.bg, nil)
+  expect.equality(transparent.bold, true)
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'ThemeNormal', { fg = 0xabcdef, bg = 0x234567 })
+    vim.api.nvim_set_hl(0, 'Normal', { link = 'ThemeNormal' })
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  local linked = child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' })]])
+  expect.equality(linked.fg, 0xabcdef)
+  expect.equality(linked.bg, 0x234567)
+end
+
+T["registered Normal colors are applied before dependent aliases"] = function()
+  child.lua([[
+    vim.cmd.colorscheme('default')
+    require('irodori').setup({
+      highlights = { normal = { bg = 0x123456 }, MyFile = { bg = 'bg' } },
+    })
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x123456)
+end
+
+T["aliases see the configured target of a Normal link"] = function()
+  child.lua([[
+    vim.cmd.colorscheme('default')
+    require('irodori').setup({
+      highlights = {
+        Normal = { link = 'ThemeNormal' },
+        ThemeNormal = { bg = 0x654321 },
+        MyFile = { bg = 'bg' },
+      },
+    })
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x654321)
+end
+
+T["aliases see updated colors when Normal's link target also uses an alias"] = function()
+  local function file_colors()
+    return child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' })]])
+  end
+
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'ThemeNormal', { fg = 0xabcdef, bg = 0x333333 })
+    vim.api.nvim_set_hl(0, 'Normal', { link = 'ThemeNormal' })
+    require('irodori').setup({
+      highlights = {
+        themenormal = { fg = 'fg', bg = 0x654321 },
+        MyFile = { fg = 'fg', bg = 'bg' },
+      },
+    })
+  ]])
+  expect.equality(file_colors(), { fg = 0xabcdef, bg = 0x654321 })
+
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'ThemeNormal', { fg = 0x123456, bg = 0x444444 })
+    vim.api.nvim_set_hl(0, 'ThemeNormalLink', { link = 'ThemeNormal' })
+    vim.api.nvim_set_hl(0, 'Normal', { link = 'ThemeNormalLink' })
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  expect.equality(file_colors(), { fg = 0x123456, bg = 0x654321 })
+end
+
 T["plain filename and position components remain unstyled in custom layouts"] = function()
   child.lua([[
     vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})

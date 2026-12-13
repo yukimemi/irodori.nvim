@@ -86,9 +86,82 @@ local function apply()
   api.nvim_set_hl(0, "IrodoriTabActive", { link = "IrodoriFilename" })
 end
 
-function M.start(group)
-  apply()
-  api.nvim_create_autocmd("ColorScheme", { group = group, callback = apply })
+local gui_colors = { fg = true, bg = true, sp = true, foreground = true, background = true, special = true }
+
+local function normal_alias(key, value)
+  if gui_colors[key] and type(value) == "string" then
+    local alias = value:lower()
+    if alias == "fg" or alias == "bg" then
+      return alias
+    end
+  end
+end
+
+local function has_alias(spec)
+  for key, value in pairs(spec) do
+    if normal_alias(key, value) then
+      return true
+    end
+  end
+end
+
+local function apply_aliased(name, spec, normal)
+  local resolved = vim.tbl_extend("force", spec, {})
+  for key, value in pairs(spec) do
+    local alias = normal_alias(key, value)
+    if alias then
+      resolved[key] = normal[alias] or "NONE"
+    end
+  end
+  api.nvim_set_hl(0, name, resolved)
+end
+
+local function apply_custom(highlights)
+  local deferred
+  for name, spec in pairs(highlights) do
+    if has_alias(spec) then
+      deferred = deferred or {}
+      deferred[name:lower()] = name
+    else
+      api.nvim_set_hl(0, name, spec)
+    end
+  end
+  if not deferred then
+    return
+  end
+
+  -- Apply overrides on Normal's link chain before reading colors for dependents.
+  local name, seen = "Normal", {}
+  while name do
+    local key = name:lower()
+    if seen[key] then
+      break
+    end
+    seen[key] = true
+    local override = deferred[key]
+    if override then
+      apply_aliased(override, highlights[override], api.nvim_get_hl(0, { name = "Normal", link = false }))
+      deferred[key] = nil
+    end
+    name = api.nvim_get_hl(0, { name = name, create = false }).link
+  end
+  if next(deferred) then
+    local normal = api.nvim_get_hl(0, { name = "Normal", link = false })
+    for _, override in pairs(deferred) do
+      apply_aliased(override, highlights[override], normal)
+    end
+  end
+end
+
+function M.start(group, highlights)
+  local function refresh()
+    apply()
+    if highlights then
+      apply_custom(highlights)
+    end
+  end
+  refresh()
+  api.nvim_create_autocmd("ColorScheme", { group = group, callback = refresh })
 end
 
 return M

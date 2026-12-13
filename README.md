@@ -185,8 +185,8 @@ The encoding shows a bomb icon only when the buffer has a BOM.
 <details>
 <summary>Lua configuration</summary>
 
-Apply this after your colorscheme. It defines its own UI accents while keeping
-the editor's syntax colors.
+This defines its own UI accents while keeping the editor's syntax colors.
+The accents are reapplied whenever the colorscheme changes.
 
 ```lua
 local c = {
@@ -203,8 +203,9 @@ vim.o.signcolumn = "yes"
 vim.o.showmode = false
 vim.o.ruler = false
 
+local highlights = {}
 local function hl(name, fg, bg, bold)
-  vim.api.nvim_set_hl(0, name, { fg = fg, bg = bg, bold = bold })
+  highlights[name] = { fg = fg, bg = bg, bold = bold }
   return name
 end
 
@@ -287,8 +288,15 @@ local branch = accent("Branch", c.green, c.bg, true)
 local muted = accent("Muted", c.muted, c.bg)
 local number = accent("Number", c.muted, c.bg)
 local current = accent("CurrentNumber", c.bg, c.blue, true)
+hl("IrodoriTabActive", c.bg, c.purple, true)
+local filetype = pill("Type", c.surface, c.purple)(" %y")
+local position = pill("Position", c.purple, c.bg)(" %l:%c")
+local progress = pill("Progress", c.green, c.bg)(" %p%%")
+local brand = pill("Brand", c.blue, c.bg)(" irodori")
+local session = pill("Session", c.surface, c.cyan)(" %{tabpagenr('$')}")
 
 require("irodori").setup({
+  highlights = highlights,
   components = {
     buffers = {
       label = function(buf, name)
@@ -328,14 +336,14 @@ require("irodori").setup({
     },
     right = {
       "diagnostics",
-      pill("Type", c.surface, c.purple)(" %y"),
-      pill("Position", c.purple, c.bg)(" %l:%c"),
-      pill("Progress", c.green, c.bg)(" %p%%"),
+      filetype,
+      position,
+      progress,
     },
   },
   tabline = {
-    left = { pill("Brand", c.blue, c.bg)(" irodori"), "buffers" },
-    right = { "tabs", pill("Session", c.surface, c.cyan)(" %{tabpagenr('$')}") },
+    left = { brand, "buffers" },
+    right = { "tabs", session },
   },
   winbar = {
     left = {
@@ -365,9 +373,6 @@ require("irodori").setup({
     },
   },
 })
-
--- Irodori generates this group during setup; override it afterwards.
-hl("IrodoriTabActive", c.bg, c.purple, true)
 ```
 
 </details>
@@ -524,9 +529,25 @@ example, without adding a runtime dependency or changing the default layout.
 The generated highlights are `IrodoriModeNormal`, `IrodoriModeInsert`,
 `IrodoriModeVisual`, `IrodoriModeReplace`, `IrodoriModeCommand`,
 `IrodoriFilename`, `IrodoriCursor`, and `IrodoriTabActive`.
-Override them with `vim.api.nvim_set_hl()` after `setup()` or in a `ColorScheme`
-autocmd registered after setup. Plain built-in `filename` and `position`
-components remain unstyled for custom layouts.
+Plain built-in `filename` and `position` components remain unstyled for custom layouts.
+
+Use `highlights` to register custom groups or override generated groups. The
+values use Neovim's `nvim_set_hl()` format. Irodori applies them after its defaults
+at setup and after each colorscheme change. A component's `hl` value only
+references a group; it does not register it for reapplication. The color aliases
+`"fg"` and `"bg"` leave the color unset when the scheme omits the corresponding
+`Normal` color (for example, a transparent background).
+
+```lua
+require("irodori").setup({
+  highlights = {
+    MyFile = { fg = "#7dcfff", bg = "#2a3044" },
+  },
+  statusline = {
+    left = { { format = " %t ", hl = "MyFile" } },
+  },
+})
+```
 
 Functions receive `ctx.surface`, `ctx.win`, `ctx.buf`, `ctx.active`, and `ctx.width`.
 Statuscolumn functions also receive `ctx.lnum`, `ctx.relnum`, and `ctx.virtnum`.
