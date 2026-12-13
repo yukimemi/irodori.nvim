@@ -534,7 +534,9 @@ Plain built-in `filename` and `position` components remain unstyled for custom l
 Use `highlights` to register custom groups or override generated groups. The
 values use Neovim's `nvim_set_hl()` format. Irodori applies them after its defaults
 at setup and after each colorscheme change. A component's `hl` value only
-references a group; it does not register it for reapplication.
+references a group; it does not register it for reapplication. The color aliases
+`"fg"` and `"bg"` leave the color unset when the scheme omits the corresponding
+`Normal` color (for example, a transparent background).
 
 ```lua
 require("irodori").setup({

@@ -86,13 +86,32 @@ local function apply()
   api.nvim_set_hl(0, "IrodoriTabActive", { link = "IrodoriFilename" })
 end
 
+local gui_colors = { fg = true, bg = true, sp = true, foreground = true, background = true, special = true }
+
+local function apply_custom(highlights)
+  local normal
+  for name, spec in pairs(highlights) do
+    local resolved = spec
+    for key, value in pairs(spec) do
+      if gui_colors[key] and (value == "fg" or value == "bg") then
+        normal = normal or api.nvim_get_hl(0, { name = "Normal", link = false })
+        if not normal[value] then
+          if resolved == spec then
+            resolved = vim.tbl_extend("force", spec, {})
+          end
+          resolved[key] = "NONE"
+        end
+      end
+    end
+    api.nvim_set_hl(0, name, resolved)
+  end
+end
+
 function M.start(group, highlights)
   local function refresh()
     apply()
     if highlights then
-      for name, spec in pairs(highlights) do
-        api.nvim_set_hl(0, name, spec)
-      end
+      apply_custom(highlights)
     end
   end
   refresh()

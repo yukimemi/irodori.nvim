@@ -262,6 +262,24 @@ T["registered highlights override defaults and follow setup lifecycle"] = functi
   expect.equality(background("MyFile"), vim.NIL)
 end
 
+T["custom Normal color aliases recover after a transparent colorscheme"] = function()
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff, bg = 0x191b29 })
+    require('irodori').setup({ highlights = { MyFile = { fg = 'fg', bg = 'bg', bold = true } } })
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff })
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  local transparent = child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' })]])
+  expect.equality(transparent.fg, 0xffffff)
+  expect.equality(transparent.bg, nil)
+  expect.equality(transparent.bold, true)
+  child.lua([[
+    vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff, bg = 0x234567 })
+    vim.api.nvim_exec_autocmds('ColorScheme', {})
+  ]])
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x234567)
+end
+
 T["plain filename and position components remain unstyled in custom layouts"] = function()
   child.lua([[
     vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})
