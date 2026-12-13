@@ -88,37 +88,57 @@ end
 
 local gui_colors = { fg = true, bg = true, sp = true, foreground = true, background = true, special = true }
 
-local function apply_custom(highlights)
-  local normal
-  local function set(name, spec)
-    local resolved = spec
-    for key, value in pairs(spec) do
-      if gui_colors[key] and type(value) == "string" then
-        local alias = value:lower()
-        if alias == "fg" or alias == "bg" then
-          normal = normal or api.nvim_get_hl(0, { name = "Normal", link = false })
-          if resolved == spec then
-            resolved = vim.tbl_extend("force", spec, {})
-          end
-          resolved[key] = normal[alias] or "NONE"
-        end
-      end
+local function normal_alias(key, value)
+  if gui_colors[key] and type(value) == "string" then
+    local alias = value:lower()
+    if alias == "fg" or alias == "bg" then
+      return alias
     end
-    api.nvim_set_hl(0, name, resolved)
   end
+end
 
-  local normal_name
-  for name, spec in pairs(highlights) do
-    if name:lower() == "normal" then
-      set(name, spec)
-      normal = nil
-      normal_name = name
-      break
+local function has_alias(spec)
+  for key, value in pairs(spec) do
+    if normal_alias(key, value) then
+      return true
     end
   end
+end
+
+local function apply_aliased(name, spec, normal)
+  local resolved = vim.tbl_extend("force", spec, {})
+  for key, value in pairs(spec) do
+    local alias = normal_alias(key, value)
+    if alias then
+      resolved[key] = normal[alias] or "NONE"
+    end
+  end
+  api.nvim_set_hl(0, name, resolved)
+end
+
+local function apply_custom(highlights)
+  local deferred, normal_name
   for name, spec in pairs(highlights) do
-    if name ~= normal_name then
-      set(name, spec)
+    if has_alias(spec) then
+      deferred = deferred or {}
+      deferred[name] = spec
+      if name:lower() == "normal" then
+        normal_name = name
+      end
+    else
+      api.nvim_set_hl(0, name, spec)
+    end
+  end
+  if deferred then
+    if normal_name then
+      apply_aliased(normal_name, deferred[normal_name], api.nvim_get_hl(0, { name = "Normal", link = false }))
+      deferred[normal_name] = nil
+    end
+    if next(deferred) then
+      local normal = api.nvim_get_hl(0, { name = "Normal", link = false })
+      for name, spec in pairs(deferred) do
+        apply_aliased(name, spec, normal)
+      end
     end
   end
 end

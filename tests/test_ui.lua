@@ -294,6 +294,21 @@ T["registered Normal colors are applied before dependent aliases"] = function()
   expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x123456)
 end
 
+T["aliases see the configured target of a Normal link"] = function()
+  child.lua([[
+    vim.cmd.colorscheme('default')
+    require('irodori').setup({
+      highlights = {
+        Normal = { link = 'ThemeNormal' },
+        ThemeNormal = { bg = 0x654321 },
+        MyFile = { bg = 'bg' },
+      },
+    })
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x654321)
+end
+
 T["plain filename and position components remain unstyled in custom layouts"] = function()
   child.lua([[
     vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})
