@@ -90,18 +90,36 @@ local gui_colors = { fg = true, bg = true, sp = true, foreground = true, backgro
 
 local function apply_custom(highlights)
   local normal
-  for name, spec in pairs(highlights) do
+  local function set(name, spec)
     local resolved = spec
     for key, value in pairs(spec) do
-      if gui_colors[key] and (value == "fg" or value == "bg") then
-        normal = normal or api.nvim_get_hl(0, { name = "Normal", link = false })
-        if resolved == spec then
-          resolved = vim.tbl_extend("force", spec, {})
+      if gui_colors[key] and type(value) == "string" then
+        local alias = value:lower()
+        if alias == "fg" or alias == "bg" then
+          normal = normal or api.nvim_get_hl(0, { name = "Normal", link = false })
+          if resolved == spec then
+            resolved = vim.tbl_extend("force", spec, {})
+          end
+          resolved[key] = normal[alias] or "NONE"
         end
-        resolved[key] = normal[value] or "NONE"
       end
     end
     api.nvim_set_hl(0, name, resolved)
+  end
+
+  local normal_name
+  for name, spec in pairs(highlights) do
+    if name:lower() == "normal" then
+      set(name, spec)
+      normal = nil
+      normal_name = name
+      break
+    end
+  end
+  for name, spec in pairs(highlights) do
+    if name ~= normal_name then
+      set(name, spec)
+    end
   end
 end
 

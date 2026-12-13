@@ -265,7 +265,7 @@ end
 T["custom Normal color aliases follow transparent and linked colorschemes"] = function()
   child.lua([[
     vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff, bg = 0x191b29 })
-    require('irodori').setup({ highlights = { MyFile = { fg = 'fg', bg = 'bg', bold = true } } })
+    require('irodori').setup({ highlights = { MyFile = { fg = 'FG', bg = 'bG', bold = true } } })
     vim.api.nvim_set_hl(0, 'Normal', { fg = 0xffffff })
     vim.api.nvim_exec_autocmds('ColorScheme', {})
   ]])
@@ -281,6 +281,17 @@ T["custom Normal color aliases follow transparent and linked colorschemes"] = fu
   local linked = child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' })]])
   expect.equality(linked.fg, 0xabcdef)
   expect.equality(linked.bg, 0x234567)
+end
+
+T["registered Normal colors are applied before dependent aliases"] = function()
+  child.lua([[
+    vim.cmd.colorscheme('default')
+    require('irodori').setup({
+      highlights = { normal = { bg = 0x123456 }, MyFile = { bg = 'bg' } },
+    })
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, { name = 'MyFile' }).bg]]), 0x123456)
 end
 
 T["plain filename and position components remain unstyled in custom layouts"] = function()
