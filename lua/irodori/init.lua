@@ -170,7 +170,7 @@ function M.setup(opts)
   local components = require("irodori.components")
   local used = {}
   group = api.nvim_create_augroup("Irodori", { clear = true })
-  require("irodori.colors").start(group)
+  require("irodori.colors").start(group, opts.highlights)
   for surface, default in pairs(defaults) do
     local config = opts[surface]
     if config ~= false and (type(config) ~= "table" or config.enabled ~= false) then

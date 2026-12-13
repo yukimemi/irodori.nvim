@@ -86,9 +86,17 @@ local function apply()
   api.nvim_set_hl(0, "IrodoriTabActive", { link = "IrodoriFilename" })
 end
 
-function M.start(group)
-  apply()
-  api.nvim_create_autocmd("ColorScheme", { group = group, callback = apply })
+function M.start(group, highlights)
+  local function refresh()
+    apply()
+    if highlights then
+      for name, spec in pairs(highlights) do
+        api.nvim_set_hl(0, name, spec)
+      end
+    end
+  end
+  refresh()
+  api.nvim_create_autocmd("ColorScheme", { group = group, callback = refresh })
 end
 
 return M

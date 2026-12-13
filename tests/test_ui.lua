@@ -225,6 +225,43 @@ T["palette refreshes on colorscheme changes and stops refreshing when disabled"]
   expect.equality(child.lua_get([[vim.api.nvim_get_hl(0, {name = 'IrodoriModeNormal'}).bg]]), fallback)
 end
 
+T["registered highlights override defaults and follow setup lifecycle"] = function()
+  local function background(name)
+    return child.lua_get("vim.api.nvim_get_hl(0, {name = ...}).bg", { name })
+  end
+
+  child.lua([[
+    require('irodori').setup({
+      highlights = { MyFile = { bg = 0x2a3044 }, IrodoriModeNormal = { bg = 0x123456 } },
+      statusline = { left = { 'mode', { text = 'file', hl = 'MyFile' }, { text = 'ref', hl = 'Comment' } } },
+    })
+  ]])
+  expect.equality(status_group("MyFile"), true)
+  expect.equality(background("MyFile"), 0x2a3044)
+  expect.equality(background("IrodoriModeNormal"), 0x123456)
+  child.lua([[
+    vim.cmd.highlight('clear MyFile')
+    vim.api.nvim_set_hl(0, 'Comment', { bg = 0x654321 })
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(background("MyFile"), 0x2a3044)
+  expect.equality(background("IrodoriModeNormal"), 0x123456)
+  expect.equality(background("Comment") == 0x654321, false)
+
+  child.lua([[
+    require('irodori').setup({ highlights = { MyFile = { bg = 0x345678 } } })
+    vim.cmd.highlight('clear MyFile')
+    vim.cmd.colorscheme('default')
+  ]])
+  expect.equality(background("MyFile"), 0x345678)
+  child.lua([[
+    require('irodori').disable()
+    vim.cmd.highlight('clear MyFile')
+    vim.cmd.colorscheme('habamax')
+  ]])
+  expect.equality(background("MyFile"), vim.NIL)
+end
+
 T["plain filename and position components remain unstyled in custom layouts"] = function()
   child.lua([[
     vim.api.nvim_buf_set_lines(0, 0, -1, false, {'one'})
